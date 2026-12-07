@@ -9694,6 +9694,19 @@ function ckMakeEditable() {
     pa.setAttribute('contenteditable', 'true');
     pa.setAttribute('spellcheck', 'false');
 }
+// Copy of a live-preview card for the print window. The page's editing layer hides collapsed
+// previews with the class "wd-hid"; that class must NOT be copied, or the print window opens blank.
+function ckCardHtml(id) {
+    const el = document.getElementById(id);
+    if (!el) return '';
+    const c = el.cloneNode(true);
+    [c].concat([].slice.call(c.querySelectorAll('*'))).forEach(function (n) {
+        if (n.classList) { n.classList.remove('wd-hid'); n.classList.remove('wd-edit'); }
+        n.removeAttribute && n.removeAttribute('contenteditable');
+    });
+    if (c.style && c.style.display === 'none') c.style.display = '';
+    return c.outerHTML;
+}
 function showDoc(type) {
     ckSyncAddressee();
     let content = "";
@@ -9705,10 +9718,9 @@ function showDoc(type) {
 
     if (type === 'annex1') {
         try { if (typeof updateAll === 'function') updateAll(); } catch (e) { console.error('Annexure-1 refresh failed', e); }
-        const a1 = document.getElementById('annex1VisualCard');
-        content = a1 ? a1.outerHTML : '';
+        content = ckCardHtml('annex1VisualCard');
     }
-    else if (type === 'daannex1') { ensureDaCaseReady(); generateDaCaseTable(); updateDaAnnex1Preview(); content = document.getElementById('daAnnex1VisualCard').outerHTML; }
+    else if (type === 'daannex1') { ensureDaCaseReady(); generateDaCaseTable(); updateDaAnnex1Preview(); content = ckCardHtml('daAnnex1VisualCard'); }
     else if (type === 'annex') content = docAnnex();
     else if (type === 'cover') content = docCover();
     else if (type === 'fl') content = docFL();
