@@ -9703,7 +9703,11 @@ function showDoc(type) {
         setPrintOrientation('portrait');  // PORTRAIT PAGE SETUP
     }
 
-    if (type === 'annex1') content = document.getElementById('annex1VisualCard').outerHTML;
+    if (type === 'annex1') {
+        try { if (typeof updateAll === 'function') updateAll(); } catch (e) { console.error('Annexure-1 refresh failed', e); }
+        const a1 = document.getElementById('annex1VisualCard');
+        content = a1 ? a1.outerHTML : '';
+    }
     else if (type === 'daannex1') { ensureDaCaseReady(); generateDaCaseTable(); updateDaAnnex1Preview(); content = document.getElementById('daAnnex1VisualCard').outerHTML; }
     else if (type === 'annex') content = docAnnex();
     else if (type === 'cover') content = docCover();
@@ -9719,6 +9723,7 @@ function showDoc(type) {
     else if (type === 'checklist') content = docChecklistTopsheet();
 
     window.__lastDocType = type;
+    if (!String(content || '').trim()) content = '<div style="padding:30px;font-family:Arial,sans-serif;color:#b00020;font-size:14px;"><b>This document could not be generated.</b><br>Please check that School Name, Staff Name and the Arrear period are filled, then press &#8635; Regenerate. If it is still blank, press F12 &rarr; Console and send the red error text.</div>';
     document.getElementById('printArea').innerHTML = content;
     ckMakeEditable();
     document.getElementById('modalOverlay').classList.add('active');
