@@ -1099,8 +1099,8 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="fg"><label>Date of Birth</label><input type="date" id="dob" value="1969-04-10" onchange="calculateDOR()"></div>
             <div class="fg"><label>Date of Joining (1st Service)</label><input type="date" id="doj" value="2007-10-04" onchange="calculateDOR(); updateAll()"></div>
             <div class="fg"><label>Date of Joining in this School</label><input type="date" id="dojSchool" value="2007-10-04" onchange="updateAll()"></div>
-            <div class="fg"><label>Years of Continuous Service Completed</label><input id="yearsCompleted" value="18" onchange="updateAll()"></div>
-            <div class="fg"><label>Service Completion Date</label><input type="date" id="serviceCompletionDate" value="2025-10-03" onchange="updateAll()"></div>
+            <div class="fg"><label>Years of Continuous Service Completed</label><input id="yearsCompleted" value="18" inputmode="numeric" onchange="updateAll()"></div>
+            <div class="fg"><label>Service Completion Date <span style="font-weight:400;font-size:.72rem;white-space:nowrap;"><input type="checkbox" id="autoServiceCompletion" checked style="width:auto;margin:0 3px 0 6px;vertical-align:middle;" onchange="updateAll()">Auto</span></label><input type="date" id="serviceCompletionDate" value="2025-10-03" onchange="onServiceCompletionManual()"><div id="serviceCompletionNote" style="font-size:.72rem;color:#475569;margin-top:3px;line-height:1.3;"></div></div>
             <div class="fg wide"><label>Benefit Description (Used in Subject Lines)</label><input id="benefitDesc" value="18 years' continuous service benefit under ROPA-2019" onchange="updateAll()"></div>
             <div class="fg"><label>Reason for Arrear (Non-Drawal Cert. &amp; Declaration)</label>
                 <select id="arrearReasonType" onchange="updateAll()">
@@ -6905,7 +6905,40 @@ function splitDrawnLinesAtPayTable() {
     renderDrawnLines(); generateArrearTable();
 }
 
+/* ===== Auto Service Completion Date: DOJ + N years (day before the N-th anniversary), deferred by "Other / Personal" LWP days ===== */
+function _scdYmd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function _scdDot(d) { return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); }
+function onServiceCompletionManual() {
+    const cb = document.getElementById('autoServiceCompletion');
+    if (cb) cb.checked = false;      // a hand-typed date is kept as it is
+    updateAll();
+}
+function autoFillServiceCompletion() {
+    const cb = document.getElementById('autoServiceCompletion');
+    const out = document.getElementById('serviceCompletionDate');
+    const note = document.getElementById('serviceCompletionNote');
+    if (!out) return;
+    if (cb && !cb.checked) { if (note) note.textContent = 'Manual date (tick Auto to calculate from DOJ and LWP).'; return; }
+    const dojV = (document.getElementById('doj') || {}).value;
+    const yrs = parseInt((document.getElementById('yearsCompleted') || {}).value, 10);
+    if (!dojV || !(yrs > 0)) { if (note) note.textContent = 'Enter DOJ (Profile) and the years to calculate.'; return; }
+    const p = dojV.split('-').map(Number);
+    const doj = new Date(p[0], p[1] - 1, p[2]);
+    if (isNaN(doj)) return;
+    const comp = new Date(doj.getFullYear() + yrs, doj.getMonth(), doj.getDate() - 1);
+    let defer = 0;
+    try { defer = lwpIterDefer(getLwpEntries(), comp); } catch (e) { defer = 0; }
+    const fin = defer > 0 ? addDays(comp, defer) : comp;
+    out.value = _scdYmd(fin);
+    if (note) note.innerHTML = 'DOJ ' + _scdDot(doj) + ' + ' + yrs + ' yrs &rarr; ' + _scdDot(comp) +
+        (defer > 0 ? '<br><b style="color:#b45309;">+ ' + defer + ' LWP day(s) &rarr; ' + _scdDot(fin) + '</b>' : ' (no deferring LWP)');
+    const bd = document.getElementById('benefitDesc');
+    if (bd && /^\s*\d+\s*years'?\s+continuous service benefit/i.test(bd.value))
+        bd.value = bd.value.replace(/^\s*\d+/, String(yrs));
+}
+
 function updateAll() {
+    try { autoFillServiceCompletion(); } catch (e) {}
     const school = val('schoolName');
     const staff = val('staffName');
     const desig = val('designation');
