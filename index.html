@@ -2989,17 +2989,17 @@ function spouseEmploymentSentence() {
     }
     const relation = s.female ? 'Her husband' : 'His wife';
     if (s.spouseStatus === 'Housewife / Homemaker' || s.spouseStatus === 'Not Employed' || !s.spouseStatus) {
-        return `${relation} is/was not engaged in any service under the Government of India or any State Government, Undertaking, Statutory or Local Body, or any Educational Institution, at any place or at any time.`;
+        return `${relation} is not engaged in any service under the Government of India or any State Government, Undertaking, Statutory or Local Body, or any Educational Institution, at any place or at any time.`;
     }
     if (s.spouseStatus === 'Retired') {
-        return `${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is/was retired from service.`;
+        return `${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is retired from service.`;
     }
     const parts=[];
     if (s.spouseDesignation) parts.push(`serving as ${excelProperCase(s.spouseDesignation)}`);
     if (s.spouseOffice) parts.push(`in ${excelProperCase(s.spouseOffice)}`);
     if (s.spouseDepartment) parts.push(`under ${excelProperCase(s.spouseDepartment)}`);
     if (s.spouseServiceSince) parts.push(`since ${fmtDMY(s.spouseServiceSince)}`);
-    return parts.length ? `${relation} is ${parts.join(' ')}.` : `${relation} is/was in ${s.spouseStatus}.`;
+    return parts.length ? `${relation} is ${parts.join(' ')}.` : `${relation} is in ${s.spouseStatus}.`;
 }
 
 document.addEventListener('DOMContentLoaded', function(){
@@ -9220,14 +9220,21 @@ function docSpouseCert() {
         status = `${Rel} ${sname} is in service ${bits.length ? bits.join(' ') : '(' + (s.spouseStatus || 'service') + ')'}. As per the G.A. Department rules, House Rent Allowance is admissible to only one of the spouses residing together at the same station. The pay slip / pay certificate / salary statement of ${sname} for the entire claim period ${period} has been examined, and it is certified that HRA has not been drawn by both of them concurrently for the same residence at any time during the said period.`;
         enclosure = `Pay slip / pay certificate of the spouse for the entire claim period ${period}.`;
     } else if (sv === 'unemployed') {
-        status = `${Rel} ${sname} is/was not engaged in any kind of service or employment, whether under the Government of India, any State Government, Government Undertaking, Statutory or Local Body, Government-aided organisation or institution, or any private organisation, at any place or at any time during the claim period ${period}. Accordingly, no HRA has been drawn by the spouse during the said period.`;
+        const noSvc = `any kind of service or employment, whether under the Government of India, any State Government, Government Undertaking, Statutory or Local Body, Government-aided organisation or institution, or any private organisation, at any place or at any time during the claim period ${period}`;
+        if (s.spouseStatus === 'Deceased') {
+            status = `${Rel} ${sname} is deceased. Accordingly, no HRA has been drawn by the spouse and no joint HRA question arises during the claim period ${period}.`;
+        } else if (s.spouseStatus === 'Retired') {
+            status = `${Rel} ${sname} is a retired person and is not engaged in ${noSvc}. Accordingly, no HRA has been drawn by the spouse during the said period.`;
+        } else {
+            status = `${Rel} ${sname} is not engaged in ${noSvc}. Accordingly, no HRA has been drawn by the spouse during the said period.`;
+        }
         enclosure = '';
     } else if (sv === 'private') {
-        status = `${Rel} ${sname} is engaged in a private organisation / the unorganised sector${bits.length ? ' (' + bits.join(' ') + ')' : ''}, where House Rent Allowance is not drawn as a component of salary during the claim period ${period}.`;
+        status = `${Rel} ${sname} is engaged in ${s.spouseStatus === 'Self-Employed' ? 'self-employment' : 'a private organisation'}${bits.length ? ' (' + bits.join(' ') + ')' : ''}, where House Rent Allowance is not drawn as a component of salary during the claim period ${period}.`;
         enclosure = '';
     } else if (sv === 'separated') {
-        status = `The claimant is legally separated from ${p.hisHer} spouse during the claim period ${period}, vide the decree of divorce / order of the Family Court dated _______________ , a copy of which is enclosed. Accordingly, no joint HRA question arises.`;
-        enclosure = 'Copy of the decree of divorce / order of the Family Court.';
+        status = `The claimant is legally separated from ${p.hisHer} spouse during the claim period ${period}, vide the ${s.marital === 'Divorced' ? 'decree of divorce' : 'order of the Family Court'} dated _______________ , a copy of which is enclosed. Accordingly, no joint HRA question arises.`;
+        enclosure = s.marital === 'Divorced' ? 'Copy of the decree of divorce.' : 'Copy of the order of the Family Court.';
     } else {
         const m = s.marital || '';
         status = m === 'Widowed'
@@ -9276,18 +9283,18 @@ function docDecl() {
         const maritalText = s.marital || 'Not Specified';
         spouseDeclaration = `That my marital status is <strong>${excelProperCase(maritalText)}</strong>. Spouse details: <strong>N.A.</strong>`;
     } else if (['Housewife / Homemaker','Not Employed',''].includes(s.spouseStatus)) {
-        spouseDeclaration = `That my ${relation} is/was not engaged in any service under the Government of India, any State Government, Undertaking, Statutory or Local Body, or any Educational Institution at any place or at any time.`;
+        spouseDeclaration = `That my ${relation} is not engaged in any service under the Government of India, any State Government, Undertaking, Statutory or Local Body, or any Educational Institution at any place or at any time.`;
     } else if (s.spouseStatus === 'Deceased') {
         spouseDeclaration = `That my ${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is deceased. Joint HRA drawn: N.A.`;
     } else if (s.spouseStatus === 'Retired') {
-        spouseDeclaration = `That my ${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is/was retired from service.`;
+        spouseDeclaration = `That my ${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is retired from service.`;
     } else {
         const bits=[];
         if(s.spouseDesignation) bits.push(`serving as ${excelProperCase(s.spouseDesignation)}`);
         if(s.spouseOffice) bits.push(`in ${excelProperCase(s.spouseOffice)}`);
         if(s.spouseDepartment) bits.push(`under ${excelProperCase(s.spouseDepartment)}`);
         if(s.spouseServiceSince) bits.push(`since ${fmtDMY(s.spouseServiceSince)}`);
-        spouseDeclaration = bits.length ? `That my ${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is ${bits.join(' ')}.` : `That my ${relation} is/was in ${s.spouseStatus}.`;
+        spouseDeclaration = bits.length ? `That my ${relation}${s.spouseName ? `, ${excelProperCase(s.spouseName)},` : ''} is ${bits.join(' ')}.` : `That my ${relation} is in ${s.spouseStatus}.`;
     }
     return `
     <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:0.98rem; line-height:1.65; padding:18px 24px;">
