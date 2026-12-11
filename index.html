@@ -1099,6 +1099,7 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="fg"><label>Date of Birth</label><input type="date" id="dob" value="1969-04-10" onchange="calculateDOR()"></div>
             <div class="fg"><label>Date of Joining (1st Service)</label><input type="date" id="doj" value="2007-10-04" onchange="calculateDOR(); updateAll()"></div>
             <div class="fg"><label>Date of Joining in this School</label><input type="date" id="dojSchool" value="2007-10-04" onchange="updateAll()"></div>
+            <div class="fg wide"><label>Previous School(s) before this School <span style="font-weight:400;font-size:.72rem;">(one per line: School name, P.O., Dist | from dd-mm-yyyy | to dd-mm-yyyy &mdash; dates optional; blank = served only in this school)</span></label><textarea id="prevSchools" rows="2" placeholder="SHYAMSUNDARPUR JR. HIGH SCHOOL, P.O.- SHYAMSUNDARPUR, DIST.- BANKURA | 28-09-2007 | 03-10-2007" onchange="updateAll()"></textarea></div>
             <div class="fg"><label>Years of Continuous Service Completed</label><input id="yearsCompleted" value="18" inputmode="numeric" onchange="updateAll()"></div>
             <div class="fg"><label>Service Completion Date <span style="font-weight:400;font-size:.72rem;white-space:nowrap;"><input type="checkbox" id="autoServiceCompletion" checked style="width:auto;margin:0 3px 0 6px;vertical-align:middle;" onchange="updateAll()">Auto</span></label><input type="date" id="serviceCompletionDate" value="2025-10-03" onchange="onServiceCompletionManual()"><div id="serviceCompletionNote" style="font-size:.72rem;color:#475569;margin-top:3px;line-height:1.3;"></div></div>
             <div class="fg wide"><label>Benefit Description (Used in Subject Lines)</label><input id="benefitDesc" value="18 years' continuous service benefit under ROPA-2019" onchange="updateAll()"></div>
@@ -3089,6 +3090,28 @@ function fmtDMY(dStr) {
 }
 
 function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+
+/* ---- Previous school(s) service: so every document that states the service period names ALL schools ---- */
+function psToISO(t) {
+    t = String(t || '').trim(); if (!t) return '';
+    let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+    m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+    return '';
+}
+function psDayBefore(iso) { if (!iso) return ''; const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function prevSchoolList() {
+    const lines = String(val('prevSchools') || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const list = lines.map(l => { const a = l.split('|').map(x => x.trim()); return { name: a[0] || '', from: psToISO(a[1]), to: psToISO(a[2]) }; }).filter(x => x.name);
+    if (!list.length) return list;
+    if (!list[0].from) list[0].from = val('doj') || '';
+    if (!list[list.length - 1].to) list[list.length - 1].to = psDayBefore(val('dojSchool'));
+    for (let i = 1; i < list.length; i++) if (!list[i].from && list[i - 1].to) { const d = new Date(list[i - 1].to + 'T00:00:00'); d.setDate(d.getDate() + 1); list[i].from = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+    return list;
+}
+function prevSchoolChain() {
+    return prevSchoolList().map(x => `${x.name} (from ${x.from ? fmtDMY(x.from) : '__________'} to ${x.to ? fmtDMY(x.to) : '__________'})`).join(' &amp; ');
+}
+function firstJoinISO() { const l = prevSchoolList(); return (l[0] && l[0].from) || val('doj'); }
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 function monthLabel(y, m) { return MONTH_NAMES[m-1] + ' ' + y; }
 
@@ -9023,7 +9046,9 @@ function docFL() {
         ? `<b>${auth.sign}</b><br>${excelProperCase(val('schoolName'))}`
         : `<b>${ckEsc(val('ckHoiName')) || '&nbsp;'}</b><br>${ckHoiTitle()}<br>${excelProperCase(val('schoolName'))}`;
     const serviceLine = type === 'cas'
-        ? ` who has completed ${val('yearsCompleted')} years of continuous service in this school on ${completion}`
+        ? (prevSchoolList().length
+            ? ` who first joined service on ${fmtDMY(firstJoinISO())} at ${prevSchoolChain()} and is serving in this school since ${fmtDMY(val('dojSchool'))}, and has completed ${val('yearsCompleted')} years of continuous service (all schools taken together) on ${completion}`
+            : ` who has completed ${val('yearsCompleted')} years of continuous service in this school on ${completion}`)
         : '';
     return `
     <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.97rem;line-height:1.5;padding:10px;">
@@ -9057,7 +9082,9 @@ function docApp() {
         ? (() => { const d = new Date(val('ckPrayerDate') + 'T00:00:00'); d.setDate(d.getDate() + 7); return fmtDMY(d.toISOString().slice(0, 10)); })() : '';
     const through = claimantHoi ? '' : `Through<br><strong>The ${ckHoiTitle()}</strong><br>`;
     const serviceLine = type === 'cas'
-        ? ` I have completed ${val('yearsCompleted')} years of continuous and satisfactory service in this school as on ${val('serviceCompletionDate') ? fmtDMY(val('serviceCompletionDate')) : fmtDMY(val('benefitDate'))}.` : '';
+        ? (prevSchoolList().length
+            ? ` I first joined service on ${fmtDMY(firstJoinISO())} and served at ${prevSchoolChain()}, and I am serving in this school since ${fmtDMY(val('dojSchool'))}. I have completed ${val('yearsCompleted')} years of continuous and satisfactory service (all schools taken together) as on ${val('serviceCompletionDate') ? fmtDMY(val('serviceCompletionDate')) : fmtDMY(val('benefitDate'))}.`
+            : ` I have completed ${val('yearsCompleted')} years of continuous and satisfactory service in this school as on ${val('serviceCompletionDate') ? fmtDMY(val('serviceCompletionDate')) : fmtDMY(val('benefitDate'))}.`) : '';
     const fwdTo = claimantHoi ? `${auth.full}` : `${auth.full}`;
     const endorse = claimantHoi
         ? `<div style="font-weight:bold;text-decoration:underline;">Forwarding Note of ${auth.sign}</div>
@@ -9092,7 +9119,11 @@ function docAdmn() {
     const auth = ckAuthority();
     const type = val('arrearReasonType') || 'cas';
     const completion = val('serviceCompletionDate') ? fmtDMY(val('serviceCompletionDate')) : fmtDMY(val('benefitDate'));
-    const serviceLine = type === 'cas' ? ` ${p.HeShe} has completed ${val('yearsCompleted')} years of continuous service in this school on ${completion}.` : '';
+    const serviceLine = type === 'cas'
+        ? (prevSchoolList().length
+            ? ` ${p.HeShe} first joined service on ${fmtDMY(firstJoinISO())} at ${prevSchoolChain()}, is serving in this school since ${fmtDMY(val('dojSchool'))}, and has completed ${val('yearsCompleted')} years of continuous service (all schools taken together) on ${completion}.`
+            : ` ${p.HeShe} has completed ${val('yearsCompleted')} years of continuous service in this school on ${completion}.`)
+        : '';
     const orderTitle = auth.key === 'Administrator' ? 'Administrator Order' : 'Resolution of the ' + auth.body;
     const orderLead = auth.key === 'Administrator'
         ? 'On the basis of the report submitted by the Head of the Institution'
@@ -9214,7 +9245,7 @@ function docSpouseCert() {
         <div style="text-align:center;font-weight:bold;font-size:1.1rem;text-decoration:underline;margin:12px 0 10px;">${heading}</div>
         <div style="font-weight:bold;"><u>Sub: ${heading.charAt(0) + heading.slice(1).toLowerCase()} in respect of ${name} ; ${desig} for the arrear salary claim of the period ${period} on account of ${getArrearTitle()}.</u></div>
         <div style="margin-top:12px;font-weight:bold;">Certified that</div>
-        <p style="text-align:justify;margin:8px 0;"><b>1.</b> <b>${title} ${name}</b>${s.spouseName && sv === 'hra' ? ` ${p.female ? 'w/o' : 'h/o'} ${excelProperCase(s.spouseName)}` : ''} is serving as an approved ${desig} in ${school}; ${address}, under the department of ${department}, since ${dojS}${dobS ? ` (Date of Birth: ${dobS})` : ''}${dor ? ` and is due to retire on ${dor}` : ''}.</p>
+        <p style="text-align:justify;margin:8px 0;"><b>1.</b> <b>${title} ${name}</b>${s.spouseName && sv === 'hra' ? ` ${p.female ? 'w/o' : 'h/o'} ${excelProperCase(s.spouseName)}` : ''} ${prevSchoolList().length ? `first joined service on ${fmtDMY(firstJoinISO())} as an approved ${desig} at ${prevSchoolChain()}, and ` : ''}is serving as an approved ${desig} in ${school}; ${address}, under the department of ${department}, since ${dojS}${dobS ? ` (Date of Birth: ${dobS})` : ''}${dor ? ` and is due to retire on ${dor}` : ''}.</p>
         <p style="text-align:justify;margin:8px 0;"><b>2.</b> The said ${p.female ? 'teacher' : 'incumbent'} has submitted a claim of arrear salary for the period <b>${period}</b> amounting to <b>${ckGrossText()}</b> (gross) on account of ${getArrearTitle()}.</p>
         <p style="text-align:justify;margin:8px 0;"><b>3.</b> ${status}</p>
         <p style="text-align:justify;margin:8px 0;"><b>4.</b> House Rent Allowance drawn by ${p.hisHer === 'her' ? 'her' : 'him'} throughout ${p.hisHer} service in this school has been as per G.A. rules and within the prescribed limit.${hraLine ? ' ' + hraLine : ''}</p>
@@ -9262,8 +9293,8 @@ function docDecl() {
     <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:0.98rem; line-height:1.65; padding:18px 24px;">
         <div style="text-align:center; font-weight:bold; font-size:1.1rem; text-decoration:underline; margin-bottom:18px;">DECLARATION REGARDING HRA &amp; NON EMPLOYMENT OF SPOUSE</div>
         <p>I, ${titleName}, ${excelProperCase(val('designation'))} of ${excelProperCase(val('schoolName'))}, do hereby solemnly declare as follows:</p>
-        <p>1. I have been serving as ${excelProperCase(val('designation'))} in this school continuously w.e.f. ${fmtDMY(val('dojSchool'))}.</p>
-        <p>2. That I have completed ${val('yearsCompleted')} years of continuous service in this institution as on ${fmtDMY(val('benefitDate'))}.</p>
+        <p>1. I have been serving as ${excelProperCase(val('designation'))} in this school continuously w.e.f. ${fmtDMY(val('dojSchool'))}.${prevSchoolList().length ? ` Before that I served at ${prevSchoolChain()}; my first date of joining service is ${fmtDMY(firstJoinISO())}.` : ''}</p>
+        <p>2. That I have completed ${val('yearsCompleted')} years of continuous service ${prevSchoolList().length ? '(all schools taken together)' : 'in this institution'} as on ${fmtDMY(val('benefitDate'))}.</p>
         <p>3. That the arrear salary now claimed by me is payable on account of ${getArrearReasonPhrase()}.</p>
         <p>4. ${spouseDeclaration}</p>
         <p>5. That the House Rent Allowance drawn by me, during the entire service period has been within the prescribed limit as per the prevailing rules. ${((spouseNotApplicable || s.spouseStatus === 'Deceased')) ? '<strong>Joint HRA drawn: N.A.</strong>' : ((!['Housewife / Homemaker','Not Employed','Retired','Deceased',''].includes(s.spouseStatus)) ? 'House Rent drawn by both of us is as per GA rules and within the prescribed limit throughout our service.' : 'House Rent drawn by me is as per GA rules and within the prescribed limit throughout my service.')}</p>
@@ -11534,7 +11565,7 @@ window.addEventListener('load', function(){ try { owApplyView(); } catch (e) { c
 const PROF_GROUPS = [
   { t: 'School / Office', scope: 'school', ids: ['schoolName','schoolAddress','subDivision','block','district','hoiContact','schoolEmail','departmentName','diOffice','diAddress','gia1Date','ofcHoiName','ofcHoiTitle','ofcAdminTitle','ofcDdoOffice'] },
   { t: 'T.R. Form No. 7 / Treasury (fill once)', scope: 'school', ids: ['chlTreasuryPreset','chlBank','chlTreasury','chlTreasuryCode','chlSchoolCode','chlHead','chlAccountCode14','chlTenderedBy','chlDeptOfficer'] },
-  { t: 'Staff', scope: 'staff', ids: ['staffName','designation','qualification','staffSex','dob','doj','dojSchool'] },
+  { t: 'Staff', scope: 'staff', ids: ['staffName','designation','qualification','staffSex','dob','doj','dojSchool','prevSchools'] },
   { t: 'Staff IDs & Contact', scope: 'staff', ids: ['ofcAadhaar','ofcHrms','ofcGpf','ofcMobile','ofcAbha','ofcWbhsNo','ofcCardNo','ofcCardHolder','ofcCardRel','ofcCardAddr','ofcFdBlock','ofcFdGp','ofcFdVillage','ofcFdFather','ofcFdGovtIns','ofcFdMedAllow','ofcHolderAadhaar','ofcHolderMobile'] }
 ];
 let profReady = false;
