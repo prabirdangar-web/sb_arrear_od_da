@@ -1014,6 +1014,8 @@ table.fxf-emol table td{text-align:left;border:none}
         <div class="side-section-title">C. Checklist cum Topsheet &mdash; Bankura DI</div>
         <div class="side-field"><label>School Administration</label>
             <select id="ckCommittee"><option value="Administrator" selected>Administrator</option><option value="SMC">School Managing Committee (President)</option><option value="AdHoc">Ad-hoc Committee (Member Secretary)</option></select></div>
+        <div class="side-field"><label>Order / Resolution No. (Administrator / Committee)</label><input id="ckOrderNo" type="text" placeholder="e.g. 12/2026"></div>
+        <div class="side-field"><label>Order / Resolution Date</label><input id="ckOrderDate" type="date"></div>
         <div class="side-field"><label>Claimant is the Head of Institution?</label>
             <select id="ckClaimantHoi"><option value="No" selected>No</option><option value="Yes">Yes</option></select></div>
         <div class="side-field"><label>Transferred-in employee?</label>
@@ -9061,7 +9063,7 @@ function docFL() {
         <div style="margin-top:10px;">Sir,</div>
         <p style="text-align:justify;text-indent:30px;margin:8px 0;">I do hereby submit the arrear salary bill along with the necessary supporting documents in the prescribed format, as per the enclosed Checklist cum Topsheet, for the period ${ckClaimPeriod()} for payment of the same in favour of ${name}, ${designation} of this school${serviceLine}. The gross claim amount is <b>${ckGrossText()}</b>.</p>
         <p style="text-align:justify;text-indent:30px;margin:8px 0;">${ckApprovalText(p)}</p>
-        <p style="text-align:justify;text-indent:30px;margin:8px 0;">The claim has been duly considered and ${auth.key === 'Administrator' ? 'approved by the Administrator vide Order' : 'resolved by the ' + auth.body + ' vide Resolution'} dated _______________ , a certified copy of which is enclosed. It is certified that the said amount has not been claimed or drawn earlier.</p>
+        <p style="text-align:justify;text-indent:30px;margin:8px 0;">The claim has been duly considered and ${auth.key === 'Administrator' ? 'approved by the Administrator vide Order' : 'resolved by the ' + auth.body + ' vide Resolution'} No. ${val('ckOrderNo') ? ckEsc(val('ckOrderNo')) : '_______________'} dated ${val('ckOrderDate') ? fmtDMY(val('ckOrderDate')) : '_______________'} , a certified copy of which is enclosed. It is certified that the said amount has not been claimed or drawn earlier.</p>
         <p style="text-align:justify;text-indent:30px;margin:8px 0;">Please arrange and do the needful at your earliest so that the said arrear salary may be paid in favour of the concerned incumbent.</p>
         <div style="display:flex;justify-content:space-between;margin-top:18px;align-items:flex-end;">
             <div style="font-weight:bold;">With thanks<br><span style="font-weight:normal;">Enclo: Checklist cum Topsheet &amp; documents as per list.</span></div>
