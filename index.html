@@ -1033,8 +1033,8 @@ table.fxf-emol table td{text-align:left;border:none}
         <div class="side-field"><label>Designation of HOI</label><input id="ckHoiDesig" type="text" value="HEADMASTER"></div>
         <div class="side-field"><label>iOSMS Employee Code of Claimant</label><input id="ckIosms" type="text" placeholder="iOSMS code"></div>
         <div class="side-field"><label>Date of Applicant's Prayer</label><input id="ckPrayerDate" type="date"></div>
-        <div class="side-field"><label>Letterhead blank space &mdash; HOI letter (cm)</label><input id="ckLhFL" type="number" step="0.1" min="0" value="7.2"></div>
-        <div class="side-field"><label>Letterhead blank space &mdash; certificates (cm)</label><input id="ckLhCert" type="number" step="0.1" min="0" value="0"></div>
+        <div class="side-field"><label>Letterhead blank space &mdash; HOI letter (cm) [only if school letterhead is unticked]</label><input id="ckLhFL" type="number" step="0.1" min="0" value="7.2"></div>
+        <div class="side-field"><label>Letterhead blank space &mdash; certificates (cm) [only if school letterhead is unticked]</label><input id="ckLhCert" type="number" step="0.1" min="0" value="0"></div>
         <div class="side-note">Spouse certificate, forwarding authority and validity certificate switch automatically. Items 11 &amp; 12 apply only to transferred-in employees.</div>
         <div class="side-checklist">
             <div class="side-check-row"><span>1. Forwarding letter of HOI to DI / AI</span><select id="ck_1"><option value="Yes">Yes</option><option value="Not Applicable">N.A.</option></select></div>
@@ -1081,6 +1081,8 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="fg"><label>Department</label><input id="departmentName" value="Secondary School Education, Govt. of West Bengal" onchange="syncSharedFields()"></div>
             <div class="fg"><label>DI / AI of Schools (Addressee) &mdash; auto by Sub-Division</label><input id="diOffice" value="The District Inspector of Schools (S.E.), Bankura" onchange="syncSharedFields()"></div>
             <div class="fg"><label>DI Office PO &amp; District</label><input id="diAddress" value="P.O. &amp; District: Bankura" onchange="syncSharedFields()"></div>
+        <div class="padlh-box" style="grid-column:1/-1;"><div class="grid"><div class="fg wide"><label style="display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="padOn" checked style="margin-top:3px;"> <span><b>Print school letterhead</b> (same style as the Pension portal) &mdash; replaces the blank pad space. Type the UDISE code and the school details are fetched automatically. Untick to keep the blank space for a pre-printed pad.</span></label></div><div class="fg"><label>UDISE Code of School</label><input type="text" id="padUdise" value="19132104401" inputmode="numeric" maxlength="11" placeholder="11-digit UDISE"><div style="margin-top:4px;"><button type="button" onclick="padlhFetch(true)" style="padding:3px 10px;cursor:pointer;">&#128269; Fetch school details</button><span id="padStatus" class="padlh-st"></span></div></div><div class="fg"><label>School Name in Bengali</label><input type="text" id="padNameBn" value="তালডাংরা ফুলমতি উচ্চ বিদ্যালয় (উ.মা.)" placeholder=""></div><div class="fg"><label>Estd. (year)</label><input type="text" id="padEstd" value="1956" placeholder=""></div><div class="fg"><label>Index No.</label><input type="text" id="padIndexNo" value="U1-083" placeholder=""></div><div class="fg"><label>H.S. Code</label><input type="text" id="padHsCode" value="114071" placeholder=""></div><div class="fg"><label>VTC Code</label><input type="text" id="padVtcCode" value="5006" placeholder=""></div><div class="fg"><label>Landline No.</label><input type="text" id="padLandline" value="03243-265114" placeholder=""></div></div></div>
+
             <div class="fg"><label>Date of 1st Grant-in-Aid</label><input type="date" id="gia1Date" value="1980-01-01" onchange="updateAll()"></div>
         </div>
     </div>
@@ -8954,6 +8956,8 @@ function ckApprovalText(p) {
     return `${base}. Admissible salary as per the revised pay has been drawn ${sm ? 'from the month of ' + sm : 'subsequently'}, but payment for the period ${ckClaimPeriod()} remains due, as salary up to that period was drawn in the pre-revised pay.`;
 }
 function ckLetterheadSpace(cm, label) {
+    const __pad = (typeof padlhHtml === 'function') ? padlhHtml() : '';
+    if (__pad) return __pad;   // school letterhead (UDISE) replaces the blank space
     const h = (cm === '' || isNaN(parseFloat(cm))) ? 0 : parseFloat(cm);
     if (h <= 0) return '';
     return `<div style="height:${h}cm;position:relative;"><div class="ofc-noprint" style="position:absolute;inset:0;border:1px dashed #94a3b8;color:#94a3b8;font:12px sans-serif;display:flex;align-items:center;justify-content:center;">${label} &mdash; blank space ${h} cm (not printed)</div></div>`;
@@ -9135,6 +9139,7 @@ function docAdmn() {
         : 'is hereby resolved to be approved and forwarded to the office of the D.I./S(S.E.), Bankura for necessary action.';
     return `
     <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.94rem;line-height:1.5;padding:10px;">
+        ${padlhHtml()}
         <div style="text-align:center;font-weight:bold;font-size:1.15rem;text-decoration:underline;">HOI Report</div>
         <div style="margin-top:10px;">Report No._ _ _ _ _ _ _ _ _ _ _ _ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Date:_ _ _ _ _ _ _ _ _ _ _ _</div>
         <p style="text-align:justify;margin-top:15px;">${name}; ${designation} of this school has submitted a prayer for payment of ${p.hisHer} arrear salary for the period ${ckClaimPeriod()} on account of ${getArrearTitle()}.${serviceLine} ${ckApprovalText(p)} The gross claim amount works out to <b>${ckGrossText()}</b>. The approval, fixation papers and other related documents are placed for necessary arrangements so that the said arrear salary may be paid in ${p.hisHer} favour.</p>
@@ -9179,6 +9184,7 @@ function docNonDrawal() {
     const completion = val('serviceCompletionDate') ? fmtDMY(val('serviceCompletionDate')) : fmtDMY(val('benefitDate'));
     return `
     <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:0.95rem; line-height:1.5; padding:10px;">
+        ${padlhHtml()}
         <div>To<br><strong>${val('diOffice')}</strong><br>${val('diAddress')}</div>
         <div style="margin-top:20px; font-weight:bold;"><u>Sub:- Non-drawal certificate of arrear salary bill for the period ${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))} in favour of ${excelProperCase(val('staffName'))}.</u></div>
         <div style="margin-top:20px; font-weight:bold;">Certified that</div>
@@ -9511,11 +9517,11 @@ function docCorrection() {
 
     return `
     <div style="font-family:'Times New Roman', Times, serif; color:#000; padding:10px; line-height:1.5;">
-        <div style="text-align:center;">
+        ${padlhHtml() || `<div style="text-align:center;">
             <div style="font-weight:bold; font-size:1.2rem; letter-spacing:0.3px;">${schoolName.toUpperCase()}</div>
             <div style="font-size:0.92rem;">${schoolAddress}</div>
         </div>
-        <hr style="border:none; border-top:1.5px solid #000; margin:10px 0 16px;">
+        <hr style="border:none; border-top:1.5px solid #000; margin:10px 0 16px;">`}
 
         <div style="margin-bottom:14px; text-align:justify;">
             <b>Subject:</b> Statement of Calculation for Correction of ${milestoneLabel} CAS Benefit Date from ${wrongDateStr} to ${rightDateStr}
@@ -11572,7 +11578,7 @@ window.addEventListener('load', function(){ try { owApplyView(); } catch (e) { c
 //     school in  tfhs/arrearOdDaSystem -> schoolProfiles  (Save Profile / Load School Profile).
 // =====================================================================================
 const PROF_GROUPS = [
-  { t: 'School / Office', scope: 'school', ids: ['schoolName','schoolAddress','subDivision','block','district','hoiContact','schoolEmail','departmentName','diOffice','diAddress','gia1Date','ofcHoiName','ofcHoiTitle','ofcAdminTitle','ofcDdoOffice'] },
+  { t: 'School / Office', scope: 'school', ids: ['schoolName','schoolAddress','subDivision','block','district','hoiContact','schoolEmail','departmentName','diOffice','diAddress','padOn','padUdise','padNameBn','padEstd','padIndexNo','padHsCode','padVtcCode','padLandline','gia1Date','ofcHoiName','ofcHoiTitle','ofcAdminTitle','ofcDdoOffice'] },
   { t: 'T.R. Form No. 7 / Treasury (fill once)', scope: 'school', ids: ['chlTreasuryPreset','chlBank','chlTreasury','chlTreasuryCode','chlSchoolCode','chlHead','chlAccountCode14','chlTenderedBy','chlDeptOfficer'] },
   { t: 'Staff', scope: 'staff', ids: ['staffName','designation','qualification','staffSex','dob','doj','dojSchool','prevSchools'] },
   { t: 'Staff IDs & Contact', scope: 'staff', ids: ['ofcAadhaar','ofcHrms','ofcGpf','ofcMobile','ofcAbha','ofcWbhsNo','ofcCardNo','ofcCardHolder','ofcCardRel','ofcCardAddr','ofcFdBlock','ofcFdGp','ofcFdVillage','ofcFdFather','ofcFdGovtIns','ofcFdMedAllow','ofcHolderAadhaar','ofcHolderMobile'] }
@@ -12452,5 +12458,223 @@ h3.wd-sech.wd-open::before{content:'\25BE  '}
     hook('closeModal', function () { if (active && active.id === 'printArea') active = null; updBar(); });
 })();
 </script>
+
+<script>
+window.PADLH_CFG = {
+  nameId: 'schoolName', addrId: 'schoolAddress', emailId: 'schoolEmail', mobileId: 'hoiContact',
+  wrapClass: 'padlh-wrap',
+  label: function(){ var e = document.getElementById('ckHoiDesig'); return /teacher/i.test(e ? e.value : '') ? 'T.I.C.' : 'H.M.'; },
+  fromFields: function(f){ return { udise: f.padUdise, nameEn: f.schoolName, nameBn: f.padNameBn, estd: f.padEstd, indexNo: f.padIndexNo, hs: f.padHsCode, vtc: f.padVtcCode,
+      landline: f.padLandline, mobile: f.hoiContact, email: f.schoolEmail, addr: f.schoolAddress }; },
+  remote: function(k){
+    if (typeof ARREAR_DOC_REF === 'undefined' || typeof auth === 'undefined' || !auth.currentUser) return Promise.resolve([]);
+    return ARREAR_DOC_REF.get().then(function(snap){
+      var out = [], d = snap.exists ? (snap.data() || {}) : {}, sp = d.schoolProfiles || {}, rc = d.records || {};
+      Object.keys(sp).forEach(function(s){ var f = (sp[s] && sp[s].fields) || {}; if (String(f.padUdise || '').replace(/\D/g, '') === k) out.push(['a saved school profile', PADLH_CFG.fromFields(f)]); });
+      Object.keys(rc).forEach(function(r){ var f = (rc[r] && (rc[r].fields || rc[r].formFields)) || {}; if (String(f.padUdise || '').replace(/\D/g, '') === k) out.push(['a saved record', PADLH_CFG.fromFields(f)]); });
+      return out;
+    });
+  }
+};
+</script>
+<script>
+/* =========================================================================
+   SCHOOL LETTERHEAD PAD  -  same layout / style as the Pension portal.
+   Enter the UDISE code -> school details are fetched and the letterhead is
+   printed on the school letters / certificates (replaces the blank pad space).
+   ========================================================================= */
+(function(){
+  'use strict';
+  var CFG = window.PADLH_CFG || {};
+  var CSS = ".pad-head{ font-family:'Noto Sans Bengali','Nirmala UI','Segoe UI',Arial,sans-serif; color:#000; margin:0 0 4mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }\n.pad-head .ph-info{ display:flex; justify-content:center; flex-wrap:wrap; gap:1mm 6mm; background:#f0f0f0; border:1px solid #000; border-radius:6px; padding:1mm 3mm; font-size:8.5pt; font-weight:700; margin-bottom:1.5mm; }\n.pad-head .ph-info .sep{ color:#888; font-weight:400; }\n.pad-head .ph-box{ border-top:3px solid #000; border-bottom:2.5px solid #000; text-align:center; }\n.pad-head .ph-title{ padding:2mm 2mm 1.5mm; }\n.pad-head .ph-en{ font-size:19pt; font-weight:800; color:#0a4f8f; text-transform:uppercase; letter-spacing:.3px; line-height:1.15; }\n.pad-head .ph-bn{ font-size:16pt; font-weight:800; line-height:1.25; background:linear-gradient(180deg,#FF9933 0%,#FF9933 32%,#1a1a1a 32%,#1a1a1a 68%,#128807 68%,#128807 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; -webkit-text-stroke:.4px rgba(0,0,0,.35); }\n.pad-head .ph-estd{ display:inline-block; margin-top:1.5mm; font-size:10pt; font-weight:700; border:1.5px solid #000; border-radius:999px; padding:.6mm 5mm; background:#f7f7f7; }\n.pad-head .ph-contact{ background:#f7f7f7; border-top:1.5px solid #000; padding:1mm 3mm; }\n.pad-head .ph-addr{ font-weight:700; font-size:10.5pt; line-height:1.25; }\n.pad-head .ph-memo{ display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm; padding:1.2mm 3mm; font-size:10.5pt; font-weight:600; background:#f8fafc; border:1px solid #dde3ea; border-radius:5px; }\n.pad-head .ph-memo .mb{ display:inline-block; min-width:28mm; height:5.5mm; vertical-align:middle; margin-left:2mm; background:#fff; border:1px solid #d7dce2; border-radius:3px; }\n.pad-head .ph-row{ display:flex; flex-wrap:wrap; justify-content:center; gap:.5mm 4mm; font-size:8.5pt; margin-top:.5mm; }\n.pad-head .ph-row .sep{ width:1px; height:3mm; background:rgba(0,0,0,.4); align-self:center; }\n.padlh-wrap{margin:0 0 4mm;}\n.padlh-wrap .pad-head{margin:0 0 3mm;}\n.cas-letterhead-space.padlh-wrap{height:auto!important;border:0!important;background:none!important;position:static!important;user-select:text!important;-webkit-user-select:text!important;}\n.cas-letterhead-space.padlh-wrap::after{display:none!important;}\nbody.nolh .padlh-wrap{display:none;}\n.padlh-box{background:#ecfeff;border:1px dashed #0891b2;border-radius:8px;padding:8px 10px;margin:8px 0;}\n.padlh-box .padlh-st{font-size:12px;margin-left:8px;color:#0f766e;}\n.padlh-box .padlh-st.warn{color:#b45309;}\n@media print{.padlh-box{display:none!important;}}";
+  var st = document.createElement('style'); st.id = 'padlhCss'; st.textContent = CSS; document.head.appendChild(st);
+  window.PADLH_CSS = CSS;
+
+  var DEFAULTS = [{
+    nameEn:"Taldangra Fulmati High School (H.S.)", nameBn:"\u09a4\u09be\u09b2\u09a1\u09be\u0982\u09b0\u09be \u09ab\u09c1\u09b2\u09ae\u09a4\u09bf \u0989\u099a\u09cd\u099a \u09ac\u09bf\u09a6\u09cd\u09af\u09be\u09b2\u09af\u09bc (\u0989.\u09ae\u09be.)", estd:"1956", indexNo:"U1-083",
+    udise:"19132104401", hsCode:"114071", vtcCode:"5006", landline:"03243-265114", email:"highschooltaldangrafulmati@gmail.com"
+  },{
+    nameEn:"Mission Girls' High School [H.S.]", nameBn:"", estd:"", indexNo:"J1-190",
+    udise:"19132302104", hsCode:"114019", vtcCode:"", landline:"03242-253862", mobile:"9932370329", email:"mghschool01@gmail.com",
+    addr:"P.O. BANKURA, Sub-Div \u2013 BANKURA, Dist \u2013 BANKURA, West Bengal"
+  }];
+  var LS = 'tfhs_pad_schools';
+  var lastKey = '';
+  var prevUdise = '';   // UDISE the current letterhead fields belong to
+
+  function $(id){ return document.getElementById(id); }
+  function val(id){ var e = id && $(id); return e && e.value != null ? String(e.value).trim() : ''; }
+  function dig(s){ return String(s == null ? '' : s).replace(/\D/g, ''); }
+  function isNA(v){ var u = String(v == null ? '' : v).trim().toUpperCase(); return !u || u === 'NA' || u === 'N/A' || u === 'NONE' || u === 'NULL' || u === '@GMAIL.COM'; }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function norm(s){ return String(s || '').toUpperCase().replace(/[^A-Z0-9\u0980-\u09FF]/g, ''); }
+  function status(msg, warn){ var s = $('padStatus'); if (!s) return; s.textContent = msg || ''; s.className = 'padlh-st' + (warn ? ' warn' : ''); }
+
+  /* ---- current values taken from the form ---- */
+  function current(){
+    return {
+      udise: val('padUdise'), nameBn: val('padNameBn'), estd: val('padEstd'), indexNo: val('padIndexNo'),
+      hs: val('padHsCode'), vtc: val('padVtcCode'), landline: val('padLandline'),
+      nameEn: val(CFG.nameId), addr: val(CFG.addrId), email: val(CFG.emailId),
+      mobile: CFG.getMobile ? CFG.getMobile() : val(CFG.mobileId)
+    };
+  }
+
+  /* ---- remember details by UDISE (browser storage) so next time they are fetched ---- */
+  function lsGet(){ try{ return JSON.parse(localStorage.getItem(LS) || '{}') || {}; }catch(e){ return {}; } }
+  function remember(){
+    var d = current(), k = dig(d.udise);
+    if (k.length < 5 || !d.nameEn) return;
+    var all = lsGet(); all[k] = d;
+    try{ localStorage.setItem(LS, JSON.stringify(all)); }catch(e){}
+  }
+
+  /* ---- lookup ---- */
+  function fromDb(x){
+    return { udise:x.udise, nameEn:x.nameEn, nameBn:x.nameBn, estd:x.estd, indexNo:x.indexNo, hs:x.hsCode, vtc:x.vtcCode,
+             landline:x.landlineEn || x.landlineBn || x.landline, mobile:x.mobileEn || x.mobileBn || x.mobile,
+             email:x.email, addr:x.addrEn || x.addrBn || x.addr };
+  }
+  function lookupLocal(k){
+    var hits = [], c = lsGet()[k];
+    if (c) hits.push(['saved school details', c]);
+    try{
+      var sv = JSON.parse(localStorage.getItem('school_database') || 'null');
+      if (Array.isArray(sv)) sv.forEach(function(x){ if (dig(x.udise) === k) hits.push(['school database', fromDb(x)]); });
+    }catch(e){}
+    if (CFG.records){
+      try{ CFG.records().forEach(function(f){ if (f && dig(f.padUdise) === k) hits.push(['a saved record', CFG.fromFields(f)]); }); }catch(e){}
+    }
+    DEFAULTS.forEach(function(x){ if (dig(x.udise) === k) hits.push(['built-in school list', fromDb(x)]); });
+    return hits;
+  }
+  function merge(hits){
+    var out = {}, keys = ['nameEn','nameBn','estd','indexNo','hs','vtc','landline','mobile','email','addr'];
+    keys.forEach(function(key){
+      for (var i = 0; i < hits.length; i++){ var v = hits[i][1][key]; if (!isNA(v)){ out[key] = String(v).trim(); break; } }
+    });
+    return out;
+  }
+
+  var MAP = [
+    ['padNameBn','nameBn','Bengali name'], ['padEstd','estd','Estd.'], ['padIndexNo','indexNo','Index No.'],
+    ['padHsCode','hs','H.S. code'], ['padVtcCode','vtc','VTC code'], ['padLandline','landline','Landline'],
+    ['__name','nameEn','School name'], ['__addr','addr','School address'], ['__email','email','School e-mail'], ['__mobile','mobile','Mobile']
+  ];
+  function elFor(id){
+    if (id === '__name') return $(CFG.nameId);
+    if (id === '__addr') return $(CFG.addrId);
+    if (id === '__email') return $(CFG.emailId);
+    if (id === '__mobile') return $(CFG.mobileId);
+    return $(id);
+  }
+  function curOf(id, key){
+    if (key === 'mobile' && CFG.getMobile) return CFG.getMobile();
+    var e = elFor(id); return e ? String(e.value || '').trim() : '';
+  }
+  function setVal(e, v){
+    e.value = v;
+    try{ e.dispatchEvent(new Event('input', {bubbles:true})); e.dispatchEvent(new Event('change', {bubbles:true})); }catch(x){}
+  }
+  function apply(found, srcName){
+    var k = dig(val('padUdise')), changed = !!prevUdise && prevUdise !== k;
+    var blanks = [], diffs = [], clears = [], missing = [];
+    MAP.forEach(function(m, idx){
+      var e = elFor(m[0]); if (!e) return;
+      var padOnly = idx < 6;
+      var nv = found[m[1]], cv = curOf(m[0], m[1]);
+      if (isNA(nv)){
+        if (padOnly && changed && cv) clears.push(m);          // another school: do not keep the old school's value on the letterhead
+        else if (!padOnly && changed && cv) missing.push(m[2]);
+        return;
+      }
+      if (!cv) blanks.push(m);
+      else if (m[1] === 'mobile' ? dig(cv) !== dig(nv) : norm(cv) !== norm(nv)){
+        if (padOnly && changed) blanks.push(m);                // UDISE changed -> take the new school's value
+        else diffs.push(m);
+      }
+    });
+    var over = false;
+    if (diffs.length){
+      over = confirm('The saved details for this UDISE code differ from what is in the form for:\n\n\u2022 ' +
+        diffs.map(function(m){ return m[2]; }).join('\n\u2022 ') + '\n\nOverwrite these with the saved school details?\n(OK = overwrite, Cancel = keep what you typed)');
+    }
+    var use = blanks.concat(over ? diffs : []);
+    use.forEach(function(m){
+      var e = elFor(m[0]); var v = found[m[1]];
+      if (m[1] === 'mobile' && CFG.mobileValue) v = CFG.mobileValue(v);
+      setVal(e, v);
+    });
+    clears.forEach(function(m){ setVal(elFor(m[0]), ''); });
+    var n = use.length + clears.length;
+    var msg = n ? 'Letterhead details fetched from ' + srcName + ' (' + n + ' field' + (n > 1 ? 's' : '') + ').' : 'Details already match the saved school.';
+    if (missing.length) msg += ' Please check ' + missing.join(', ') + ' (not in the saved record).';
+    status(msg, missing.length > 0);
+    prevUdise = k;
+    remember();
+  }
+  function finish(hits){ apply(merge(hits), hits[0][0]); }
+
+  window.padlhFetch = function(manual){
+    var k = dig(val('padUdise'));
+    if (k.length < 5){ if (manual) status('Enter the UDISE code first.', true); return; }
+    var hits = lookupLocal(k);
+    if (hits.length){ finish(hits); return; }
+    var nf = function(){ status('No saved school found for UDISE ' + k + ' \u2014 fill the letterhead fields once; they are remembered for next time.', true); };
+    if (CFG.remote){
+      status('Searching saved school profiles\u2026');
+      CFG.remote(k).then(function(h){ if (h && h.length) finish(h); else nf(); }).catch(nf);
+    } else nf();
+  };
+
+  /* ---- letterhead HTML (identical structure to Pension padHeadHtml) ---- */
+  window.padlhOn = function(){ var c = $('padOn'); return !c || c.checked; };
+  window.padlhHtml = function(){
+    if (!window.padlhOn()) return '';
+    var d = current();
+    if (isNA(d.nameEn) && isNA(d.nameBn)) return '';
+    remember();
+    var label = CFG.label ? CFG.label() : 'H.M.';
+    var A = function(v){ return isNA(v) ? '' : String(v).trim(); };
+    var info = [['INDEX NO', A(d.indexNo)], ['UDISE', A(d.udise)], ['H.S. CODE', A(d.hs)], ['VTC CODE', A(d.vtc)]].filter(function(x){ return x[1]; });
+    var infoHtml = info.length ? '<div class="ph-info">' + info.map(function(x, i){ return (i ? '<span class="sep">|</span>' : '') + '<span>' + x[0] + ' : ' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '';
+    var row = [];
+    if (A(d.landline)) row.push('<span>\u260e Landline : <b>' + esc(A(d.landline)) + '</b></span>');
+    if (A(d.mobile)) row.push('<span>\ud83d\udcde <b>' + esc(A(d.mobile)) + '</b> (' + esc(label) + ')</span>');
+    if (A(d.email)) row.push('<span>\ud83d\udce7 ' + esc(A(d.email)) + '</span>');
+    var rowHtml = row.length ? '<div class="ph-row">' + row.join('<span class="sep"></span>') + '</div>' : '';
+    var addr = A(d.addr).replace(/\s*;\s*/g, ', ');
+    var addrHtml = addr ? '<div class="ph-addr">' + esc(addr) + '</div>' : '';
+    var contact = (addrHtml || rowHtml) ? '<div class="ph-contact">' + addrHtml + rowHtml + '</div>' : '';
+    var head = '<div class="pad-head">' + infoHtml + '<div class="ph-box"><div class="ph-title">' +
+      (A(d.nameEn) ? '<div class="ph-en">' + esc(A(d.nameEn)) + '</div>' : '') +
+      (A(d.nameBn) ? '<div class="ph-bn">' + esc(A(d.nameBn)) + '</div>' : '') +
+      (A(d.estd) ? '<div class="ph-estd">Estd. ' + esc(A(d.estd)) + '</div>' : '') +
+      '</div>' + contact + '</div></div>';
+    return '<div class="' + (CFG.wrapClass || 'padlh-wrap') + '" data-padlh="1">' + head + '</div>';
+  };
+  /* used by sb.html: pad when ON, otherwise the old blank 8.5 cm space */
+  window.padlhSlot = function(){
+    return window.padlhHtml() || '<div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>';
+  };
+
+  /* ---- wiring ---- */
+  function wire(){
+    var u = $('padUdise');
+    if (u && !u.__padlh){
+      u.__padlh = true; prevUdise = dig(u.value);
+      u.addEventListener('focus', function(){ prevUdise = dig(u.value); });
+      u.addEventListener('input', function(){ var k = dig(u.value); if (k.length >= 11 && k !== lastKey){ lastKey = k; window.padlhFetch(false); } });
+      u.addEventListener('change', function(){ var k = dig(u.value); if (k.length >= 5 && k !== lastKey){ lastKey = k; window.padlhFetch(false); } });
+    }
+    ['padUdise','padNameBn','padEstd','padIndexNo','padHsCode','padVtcCode','padLandline', CFG.nameId, CFG.addrId, CFG.emailId, CFG.mobileId].forEach(function(id){
+      var e = id && $(id); if (e && !e.__padlhR){ e.__padlhR = true; e.addEventListener('change', remember); }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+  setTimeout(wire, 1500);   // fields that are moved into windows later keep their listeners; this only catches late ones
+})();
+</script>
+
 </body>
 </html>
