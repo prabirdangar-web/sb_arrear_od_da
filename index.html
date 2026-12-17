@@ -9186,6 +9186,7 @@ function docNonDrawal() {
     return `
     <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:0.95rem; line-height:1.5; padding:10px;">
         ${padlhHtml()}
+        <div style="display:flex;justify-content:space-between;margin:6px 0 10px;"><div>Memo No. _______________</div><div>Date : _______________</div></div>
         <div>To<br><strong>${val('diOffice')}</strong><br>${val('diAddress')}</div>
         <div style="margin-top:20px; font-weight:bold;"><u>Sub:- Non-drawal certificate of arrear salary bill for the period ${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))} in favour of ${excelProperCase(val('staffName'))}.</u></div>
         <div style="margin-top:20px; font-weight:bold;">Certified that</div>
@@ -9524,6 +9525,7 @@ function docCorrection() {
         </div>
         <hr style="border:none; border-top:1.5px solid #000; margin:10px 0 16px;">`}
 
+        <div style="display:flex;justify-content:space-between;margin:6px 0 10px;"><div>Memo No. _______________</div><div>Date : _______________</div></div>
         <div style="margin-bottom:14px; text-align:justify;">
             <b>Subject:</b> Statement of Calculation for Correction of ${milestoneLabel} CAS Benefit Date from ${wrongDateStr} to ${rightDateStr}
             due to ${String(lwpDays).padStart(2,'0')} (${numberToWords(lwpDays)}) Days Leave Without Pay (LWP) availed from ${lwpDatesText} at ${postingPlace},
