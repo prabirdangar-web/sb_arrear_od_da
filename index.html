@@ -2351,6 +2351,7 @@ table.fxf-emol table td{text-align:left;border:none}
     <div class="modal-box">
         <div class="modal-toolbar">
             <button class="btn-print" onclick="window.print()">Print / Save as PDF</button>
+            <button class="btn-print" style="background:#2b579a" onclick="wordFromPreview()">&#128196; MS Word</button>
             <button class="btn-doc" style="background:#0284c7;" onclick="if(window.__lastDocType){showDoc(window.__lastDocType);}" title="Discard manual edits and regenerate from the form">&#8635; Regenerate</button>
             <span class="ofc-noprint" style="font-size:.78rem;color:#475569;align-self:center;">&#9998; Click on any text to edit before printing</span>
             <button class="btn-doc" onclick="closeModal()">Close</button>
@@ -12726,5 +12727,184 @@ window.PADLH_CFG = {
 })();
 </script>
 
+<script id="msWordExport">
+/* ===== MS WORD (.doc) DOWNLOAD for every generated document ===== */
+(function(){
+  var PT = 0.75, $ = function(id){ return document.getElementById(id); };
+  var BREAK = '<br clear="all" style="mso-special-character:line-break;page-break-before:always">';
+
+  /* copy what is on screen into Word-friendly HTML (styles written on each element) */
+  function convert(el){
+    var cs = getComputedStyle(el), tag = el.tagName.toLowerCase();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || /^(script|style|button|noscript)$/.test(tag)) return null;
+    if (el.classList.contains('no-print') || el.classList.contains('ofc-noprint') || el.classList.contains('wd-ctl')) return null;
+    if (/^(input|select|textarea)$/.test(tag)) {
+      var v = el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '\u2611' : '\u2610') : (tag === 'select' ? (el.options[el.selectedIndex] || {}).text : el.value);
+      return document.createTextNode(v || '');
+    }
+    if (tag === 'svg') return null;
+    var out = document.createElement(tag === 'canvas' ? 'img' : tag), st = out.style;
+    ['colspan','rowspan','src'].forEach(function(a){ if (el.hasAttribute(a)) out.setAttribute(a, el.getAttribute(a)); });
+    if (tag === 'img' || tag === 'canvas') {
+      var r = el.getBoundingClientRect();
+      if (tag === 'canvas') out.setAttribute('src', el.toDataURL());
+      else if (el.src) out.setAttribute('src', el.src);
+      out.setAttribute('width', Math.round(r.width)); out.setAttribute('height', Math.round(r.height));
+      return out;
+    }
+    var px = function(x){ return (parseFloat(x) * PT).toFixed(1) + 'pt'; };
+    var inline = cs.display.indexOf('inline') === 0;
+    st.fontFamily = cs.fontFamily; st.fontSize = px(cs.fontSize); st.fontWeight = cs.fontWeight; st.fontStyle = cs.fontStyle;
+    st.color = cs.color; st.textTransform = cs.textTransform;
+    if (cs.textDecorationLine !== 'none') st.textDecoration = cs.textDecorationLine;
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') st.backgroundColor = cs.backgroundColor;
+    ['Top','Right','Bottom','Left'].forEach(function(s){
+      var w = parseFloat(cs['border' + s + 'Width']);
+      if (cs['border' + s + 'Style'] !== 'none' && w > 0) st['border' + s] = Math.max(.5, w * PT).toFixed(1) + 'pt ' + cs['border' + s + 'Style'] + ' ' + cs['border' + s + 'Color'];
+    });
+    if (!inline) {
+      st.textAlign = cs.textAlign; st.marginTop = px(cs.marginTop); st.marginBottom = px(cs.marginBottom);
+      if (parseFloat(cs.textIndent)) st.textIndent = px(cs.textIndent);
+      if (cs.lineHeight !== 'normal') st.lineHeight = (parseFloat(cs.lineHeight) / parseFloat(cs.fontSize)).toFixed(2);
+    }
+    var width = el.getBoundingClientRect().width;
+    if (tag === 'td' || tag === 'th') {
+      st.padding = px(cs.paddingTop) + ' ' + px(cs.paddingRight) + ' ' + px(cs.paddingBottom) + ' ' + px(cs.paddingLeft);
+      st.verticalAlign = cs.verticalAlign; st.width = px(width);
+    }
+    if (tag === 'table') { st.borderCollapse = 'collapse'; st.width = px(width); }
+
+    /* a boxed block (cover page) must be one table cell, or Word boxes every line */
+    var boxed = tag === 'div' && st.borderTop && st.borderLeft;
+    /* Word ignores flex and grid: side-by-side items become a borderless table */
+    var kids = [].filter.call(el.children, function(c){ return getComputedStyle(c).display !== 'none'; });
+    var side = /flex|grid/.test(cs.display) && kids.length > 1 && !/^(table|tbody|tr|ul|ol)$/.test(tag) &&
+               kids[1].getBoundingClientRect().left > kids[0].getBoundingClientRect().left + 2;
+    var target = out, result = out;
+    if (side || boxed) {
+      var t = document.createElement('table'); t.style.cssText = st.cssText; t.style.borderCollapse = 'collapse'; t.style.width = px(width);
+      result = t;
+    }
+    if (side) {
+      var tr = null, prev = Infinity;
+      kids.forEach(function(c, i){
+        var r = c.getBoundingClientRect();
+        if (r.left <= prev) tr = t.insertRow();
+        prev = r.left;
+        var td = tr.insertCell(); td.vAlign = cs.alignItems === 'flex-end' ? 'bottom' : 'top';
+        var nx = kids[i + 1] && kids[i + 1].getBoundingClientRect();
+        td.style.width = px(nx && nx.left > r.left ? nx.left - r.left : el.getBoundingClientRect().right - r.left);
+        if (cs.justifyContent === 'space-between' && i === kids.length - 1) td.align = 'right';
+        var x = convert(c); if (x) td.appendChild(x);
+      });
+      return result;
+    }
+    if (boxed) {
+      target = t.insertRow().insertCell(); target.style.cssText = st.cssText;
+      target.style.padding = px(cs.paddingTop) + ' ' + px(cs.paddingLeft);
+    }
+    [].forEach.call(el.childNodes, function(n){
+      if (n.nodeType === 3) {
+        if (cs.whiteSpace.indexOf('pre') === 0 && n.textContent.indexOf('\n') > -1) {
+          n.textContent.split('\n').forEach(function(s, i){ if (i) target.appendChild(document.createElement('br')); target.appendChild(document.createTextNode(s)); });
+        } else target.appendChild(document.createTextNode(n.textContent));
+      } else if (n.nodeType === 1) {
+        var x = convert(n); if (!x) return;
+        var k = getComputedStyle(n), isCell = /^(TD|TH|TR|TBODY|THEAD|TFOOT)$/.test(n.tagName), inTable = /^(table|tbody|thead|tr)$/.test(tag);
+        if (!inTable && !isCell && (k.breakBefore === 'page' || k.pageBreakBefore === 'always') && target.childNodes.length) target.insertAdjacentHTML('beforeend', BREAK);
+        target.appendChild(x);
+        if (!inTable && !isCell && (n.hasAttribute('data-pb') || k.breakAfter === 'page' || k.pageBreakAfter === 'always') && n.nextElementSibling) target.insertAdjacentHTML('beforeend', BREAK);
+      }
+    });
+    if (!inline && target.style.textAlign === 'justify' && target.querySelector('br')) target.style.textAlign = 'left';
+    if (!inline && !target.firstChild && tag === 'div' && el.getBoundingClientRect().height > 4) target.innerHTML = '&nbsp;';
+    return result;
+  }
+
+  /* switch the page's print styles on while reading, so the Word file matches the printout */
+  function withPrintStyles(on, fn){
+    var changed = [];
+    if (on) [].forEach.call(document.styleSheets, function(sh){
+      try { [].forEach.call(sh.cssRules, function(r){ if (r.media && /print/.test(r.media.mediaText)) { changed.push([r, r.media.mediaText]); r.media.mediaText = 'all'; } }); } catch (e) {}
+    });
+    try { return fn(); } finally { changed.forEach(function(c){ c[0].media.mediaText = c[1]; }); }
+  }
+  /* read an element at A4 width */
+  function atA4(el, land, print){
+    var old = el.getAttribute('style'), w = land ? 1046 : 718;
+    return withPrintStyles(print, function(){
+      ['width','min-width','max-width'].forEach(function(p){ el.style.setProperty(p, w + 'px', 'important'); });
+      try { var x = convert(el), d = document.createElement('div'); if (x) d.appendChild(x); return d.innerHTML; }
+      finally { if (old === null) el.removeAttribute('style'); else el.setAttribute('style', old); }
+    });
+  }
+  /* a form on the page (it may be collapsed): read a copy placed off screen */
+  function copyHtml(body){
+    var host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-9999px;top:0;width:718px';
+    var c = body.cloneNode(true); c.classList.remove('wd-collapsed', 'wd-hid', 'wd-edit');
+    host.appendChild(c); document.body.appendChild(host);
+    try { return atA4(c, false, false); } finally { host.remove(); }
+  }
+
+  function save(html, title, land){
+    var images = [];
+    html = html.replace(/src="data:(image\/[a-z+.\-]+);base64,([^"]+)"/g, function(m, type, data){
+      var name = 'file:///C:/doc/img' + images.length + '.' + type.split('/')[1].split('+')[0];
+      images.push({ name: name, type: type, data: data }); return 'src="' + name + '"';
+    });
+    var size = land ? 'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:22pt' : 'size:595.3pt 841.9pt;margin:28pt';
+    var doc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8">' +
+      '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->' +
+      '<style>@page S{' + size + '}div.S{page:S}p{margin:0 0 6pt}table{border-collapse:collapse}</style></head><body><div class="S">' + html + '</div></body></html>';
+    var file = '\ufeff' + doc;
+    if (images.length) {
+      var B = '----=_doc_part';
+      file = 'MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="' + B + '"\r\n\r\n--' + B +
+        '\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Location: file:///C:/doc/doc.htm\r\n\r\n' + doc + '\r\n' +
+        images.map(function(x){ return '--' + B + '\r\nContent-Type: ' + x.type + '\r\nContent-Transfer-Encoding: base64\r\nContent-Location: ' + x.name + '\r\n\r\n' + x.data + '\r\n'; }).join('') +
+        '--' + B + '--';
+    }
+    var who = ($('staffName') || {}).value || '';
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([file], { type: 'application/msword' }));
+    a.download = [who, title].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, '-') + '.doc';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  /* 1. preview window (all letters, annexures, cover, office set, statement, T.R. 7) */
+  var land = false, orient = window.setPrintOrientation;
+  if (orient) window.setPrintOrientation = function(o){ land = /landscape/.test(o); return orient.apply(this, arguments); };
+  window.wordFromPreview = function(){
+    var t = window.__lastDocType;
+    save(atA4($('printArea'), land, true), t ? 'Document ' + t : 'Document', land);
+  };
+  /* 2. service book sheet */
+  window.wordServiceBook = function(){
+    var el = $('sbPrintArea');
+    var html = el ? atA4(el, true, true) : '';
+    if (!el || !el.textContent.trim()) { alert('Press "Generate Pay Tables" first.'); return; }
+    save(html, 'Service Book Sheet', true);
+  };
+  var sbBtn = document.querySelector('button[onclick="printServiceBook()"]');
+  if (sbBtn) sbBtn.insertAdjacentHTML('afterend', ' <button type="button" class="btn-print" style="background:#2b579a" onclick="wordServiceBook()">&#128196; MS Word</button>');
+
+  /* 3. the on-page forms: a button on each document's control bar */
+  [['printAllFixationForms()', '#allFixFormsPreview .fxf-page', 'All Fixation Forms'],
+   ['printPayStructureStatement()', '#psfPreview .psf-doc', 'Pay Structure Statement'],
+   ['printAnnex98()', '#annex98Preview .fxf-page', 'Annexure VIII (ROPA-98)'],
+   ['casPrintHmAhmForm()', '#hmAhmFormPreview .cas-hmahm-form', 'HM-AHM Fixation Form']].forEach(function(f){
+    var print = document.querySelector('button[onclick="' + f[0] + '"]');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn-print'; b.style.background = '#2b579a';
+    b.innerHTML = '&#128196; MS Word';
+    b.onclick = function(){
+      var bodies = [].filter.call(document.querySelectorAll(f[1]), function(x){ return !x._ctl || x._ctl.inc; });
+      if (!bodies.length) { alert('Generate the form first.'); return; }
+      save(bodies.map(copyHtml).join(BREAK), f[2], false);
+    };
+    if (print) print.insertAdjacentElement('afterend', b);
+  });
+})();
+</script>
 </body>
 </html>
