@@ -1016,6 +1016,7 @@ table.fxf-emol table td{text-align:left;border:none}
             <select id="ckCommittee"><option value="Administrator" selected>Administrator</option><option value="SMC">School Managing Committee (President)</option><option value="AdHoc">Ad-hoc Committee (Member Secretary)</option></select></div>
         <div class="side-field"><label>Order / Resolution No. (Administrator / Committee)</label><input id="ckOrderNo" type="text" placeholder="e.g. 12/2026"></div>
         <div class="side-field"><label>Order / Resolution Date</label><input id="ckOrderDate" type="date"></div>
+        <div class="side-field"><label>Resolution language <em>(Managing / Ad-hoc Committee)</em></label><select id="ckMtgLang"><option value="bn" selected>Bengali only</option><option value="en">English only</option></select></div>
         <div class="side-field"><label>Meeting No. <em>(Managing / Ad-hoc Committee only)</em></label><input id="ckMtgNo" type="text" placeholder="e.g. 5/2026"></div>
         <div class="side-field"><label>Meeting Time</label><input id="ckMtgTime" type="text" placeholder="e.g. 11:30 AM"></div>
         <div class="side-field"><label>Meeting Venue</label><input id="ckMtgVenue" type="text" placeholder="blank = school premises"></div>
@@ -9156,78 +9157,87 @@ function ckReasonBn() {
         default:          return `ROPA-2019 অনুযায়ী ${years} বছর নিরবচ্ছিন্ন চাকুরি পূর্ণ হওয়ায় ক্যারিয়ার অ্যাডভান্সমেন্ট সুবিধা`;
     }
 }
-function ckMembersRows() {
-    const lines = (val('ckMtgMembers') || '').split(/\n/).map(s => s.trim()).filter(Boolean);
-    const rows = lines.map(l => { const p = l.split(/\s*[|,–-]\s*/); return [p[0] || '', p.slice(1).join(', ')]; });
-    while (rows.length < 7) rows.push(['', '']);
-    return rows.map((r, i) => `<tr><td style="text-align:center;">${i + 1}</td><td>${ckEsc(r[0])}</td><td>${ckEsc(r[1])}</td><td></td></tr>`).join('');
-}
+const BNF = "font-family:'Noto Sans Bengali','Nirmala UI','Segoe UI',Arial,sans-serif;";
 function docMcResolution(auth, name, designation, p) {
-    const bodyEn = auth.body, bodyBn = auth.key === 'SMC' ? 'বিদ্যালয় পরিচালন সমিতি (School Managing Committee)' : 'অ্যাডহক কমিটি (Ad-hoc Committee)';
+    const BN = (val('ckMtgLang') || 'bn') === 'bn';
+    const T = (en, bn) => BN ? `<span style="${BNF}">${bn}</span>` : en;
+    const D = x => BN ? bnDigits(x) : x;
     const school = excelProperCase(val('schoolName'));
-    const schoolBn = val('padNameBn') || school;
-    const resNo = val('ckOrderNo') ? ckEsc(val('ckOrderNo')) : '__________';
-    const mtgNo = val('ckMtgNo') ? ckEsc(val('ckMtgNo')) : '______';
-    const dt = val('ckOrderDate') ? fmtDMY(val('ckOrderDate')) : '__ . __ . ____';
-    const dtBn = val('ckOrderDate') ? bnDigits(dt) : dt;
-    const tm = val('ckMtgTime') ? ckEsc(val('ckMtgTime')) : '________';
-    const venue = val('ckMtgVenue') ? ckEsc(val('ckMtgVenue')) : (ckEsc(school) + ' (বিদ্যালয় ভবন / School premises)');
+    const schoolName = BN ? (val('padNameBn') || school) : school;
+    const blank = (v, ph) => v ? ckEsc(D(v)) : ph;
+    const resNo = blank(val('ckOrderNo'), '__________');
+    const mtgNo = blank(val('ckMtgNo'), '______');
+    const dt = val('ckOrderDate') ? D(fmtDMY(val('ckOrderDate'))) : '__ . __ . ____';
+    const tm = blank(val('ckMtgTime'), '________');
+    const venue = val('ckMtgVenue') ? ckEsc(val('ckMtgVenue')) : ckEsc(schoolName) + (BN ? ' (বিদ্যালয় ভবন)' : ' (School premises)');
     const chair = val('ckMtgChair') ? ckEsc(val('ckMtgChair')) : '______________________';
     const proposer = val('ckMtgProposer') ? ckEsc(val('ckMtgProposer')) : '______________________';
     const seconder = val('ckMtgSeconder') ? ckEsc(val('ckMtgSeconder')) : '______________________';
     const hoi = ckEsc(val('ckHoiName')) || '______________________';
     const gross = ckGross();
-    const amtEn = ckGrossText();
-    const amtBn = `₹ ${bnDigits(ckInr(gross))}/- (${bnNumberToWords(gross)} টাকা মাত্র)`;
-    const memo = ckEsc(val('approvalMemo')) || '________';
-    const wef = val('benefitDate') ? fmtDMY(val('benefitDate')) : '________';
-    const period = ckClaimPeriod();
-    const periodBn = bnDigits(period).replace(' TO ', ' থেকে ');
-    const prayer = val('ckPrayerDate') ? fmtDMY(val('ckPrayerDate')) : '';
+    const amt = BN ? `₹ ${bnDigits(ckInr(gross))}/- (${bnNumberToWords(gross)} টাকা মাত্র)` : ckGrossText();
+    const memo = ckEsc(D(val('approvalMemo'))) || '________';
+    const wef = val('benefitDate') ? D(fmtDMY(val('benefitDate'))) : '________';
+    const periodEn = ckClaimPeriod();
+    const period = BN ? bnDigits(periodEn).replace(' TO ', ' থেকে ') : periodEn;
+    const reason = BN ? ckReasonBn() : getArrearTitle();
+    const prayer = val('ckPrayerDate') ? D(fmtDMY(val('ckPrayerDate'))) : '';
+    const nm = ckEsc(name), dg = ckEsc(designation);
+    const bodyTitle = auth.key === 'SMC'
+        ? T('SCHOOL MANAGING COMMITTEE', 'বিদ্যালয় পরিচালন সমিতি') : T('AD-HOC COMMITTEE', 'অ্যাডহক কমিটি');
     const th = 'border:1px solid #000;padding:4px 6px;background:#eef2f7;';
     const td = 'border:1px solid #000;padding:5px 7px;vertical-align:top;';
     const box = 'border:1.5px solid #000;padding:8px 12px;margin:10px 0;';
-    const bn = "font-family:'Noto Sans Bengali','Nirmala UI','Segoe UI',Arial,sans-serif;";
+    const rows = (() => {
+        const lines = (val('ckMtgMembers') || '').split(/\n/).map(s => s.trim()).filter(Boolean);
+        const r = lines.map(l => { const q = l.split(/\s*[|,–-]\s*/); return [q[0] || '', q.slice(1).join(', ')]; });
+        while (r.length < 7) r.push(['', '']);
+        return r.map((x, i) => `<tr><td style="text-align:center;border:1px solid #000;padding:5px;">${D(i + 1)}</td><td style="border:1px solid #000;padding:5px;">${ckEsc(x[0])}</td><td style="border:1px solid #000;padding:5px;">${ckEsc(x[1])}</td><td style="border:1px solid #000;"></td></tr>`).join('');
+    })();
+    const chairRole = auth.key === 'SMC' ? T('President', 'সভাপতি') : T('Member Secretary', 'সদস্য-সচিব');
+    const chairSign = auth.key === 'SMC' ? T('President, School Managing Committee', 'সভাপতি, বিদ্যালয় পরিচালন সমিতি') : T('Member Secretary, Ad-hoc Committee', 'সদস্য-সচিব, অ্যাডহক কমিটি');
+    const hmRole = BN ? 'প্রধান শিক্ষক' : ckHoiTitle();
+    const discussion = BN
+        ? `${chairRole} উপস্থিত সদস্যদের স্বাগত জানিয়ে প্রধান শিক্ষককে বিষয়টি উপস্থাপনের অনুরোধ করেন। প্রধান শিক্ষক জানান যে ${nm} ${period} সময়কালের বকেয়া বেতন প্রাপ্তির জন্য ${prayer ? prayer + ' তারিখে ' : ''}আবেদন করেছেন। জেলা বিদ্যালয় পরিদর্শক (মাধ্যমিক শিক্ষা), বাঁকুড়ার ${memo} নং স্মারকে অনুমোদিত বেতন নির্ধারণ ${wef} তারিখ থেকে কার্যকর হয়েছে; সংশোধিত বেতন বর্তমানে প্রদান করা হলেও উক্ত সময়কালের বেতন পূর্বের বেতনক্রমে প্রদান করা হয়েছিল। মোট বকেয়ার পরিমাণ <b>${amt}</b>। অনুমোদনপত্র, বেতন নির্ধারণের কাগজপত্র ও প্রধান শিক্ষকের প্রতিবেদন কমিটির সামনে উপস্থাপন করা হয় এবং যথাযথ পাওয়া যায়।`
+        : `The ${chairRole} welcomed the members and requested the ${ckHoiTitle()} to place the matter. The ${ckHoiTitle()} reported that ${nm} has submitted ${prayer ? 'a prayer dated ' + prayer : 'a prayer'} for payment of arrear salary for the period ${period}. ${ckApprovalText(p)} The gross arrear claim works out to <b>${amt}</b>. The relevant approval, fixation papers and the H.O.I. report were placed before the Committee, examined and found in order.`;
+    const agenda = BN
+        ? `<b>আলোচ্যসূচি ১:</b> ${nm}, ${dg}-এর ${period} সময়কালের বকেয়া বেতন (${reason} সংক্রান্ত) প্রদানের আবেদন বিবেচনা ও অনুমোদন।`
+        : `<b>Agenda 1:</b> Consideration and approval of the prayer of <b>${nm}</b>, ${dg}, for payment of ${p.hisHer} arrear salary for the period ${period} on account of ${reason}.`;
+    const resolved = BN
+        ? `<b>সর্বসম্মতিক্রমে সিদ্ধান্ত গৃহীত হয়</b> যে, প্রধান শিক্ষকের প্রতিবেদন ও ${nm}, ${dg}-এর আবেদনের ভিত্তিতে ${period} সময়কালের বকেয়া বেতন (${reason} সংক্রান্ত) বাবদ মোট <b>${amt}</b> দাবি <b>অনুমোদন</b> করা হল এবং প্রধান শিক্ষককে বকেয়া বেতনের বিল প্রস্তুত করে প্রয়োজনীয় কাগজপত্র জেলা বিদ্যালয় পরিদর্শক (মাধ্যমিক শিক্ষা), বাঁকুড়ার কার্যালয়ে পরবর্তী ব্যবস্থার জন্য পাঠানোর ক্ষমতা দেওয়া হল। উক্ত অর্থ ইতিপূর্বে দাবি বা উত্তোলন করা হয়নি।`
+        : `<b>RESOLVED UNANIMOUSLY</b> that, on the basis of the report of the ${ckHoiTitle()} and the prayer of ${nm}, ${dg}, the arrear salary claim for the period ${period} on account of ${reason}, with a gross claim amount of <b>${amt}</b>, is hereby <b>APPROVED</b>, and the ${ckHoiTitle()} is authorised to prepare the arrear bill and submit the relevant papers to the office of the D.I./S(S.E.), Bankura for necessary action and payment. It is further resolved that the said amount has not been claimed or drawn earlier.`;
     return `
-    <div style="page-break-before:always;break-before:page;font-family:'Times New Roman',Times,serif;color:#000;font-size:0.92rem;line-height:1.5;padding:10px;">
+    <div style="page-break-before:always;break-before:page;font-family:${BN ? BNF.replace('font-family:', '').replace(';', '') : "'Times New Roman',Times,serif"};color:#000;font-size:0.93rem;line-height:1.55;padding:10px;">
         ${padlhHtml()}
         <div style="text-align:center;border:2px solid #000;padding:6px 8px;margin-bottom:8px;">
-            <div style="font-weight:bold;font-size:1.12rem;letter-spacing:.3px;">EXTRACT OF THE MINUTES OF THE MEETING OF THE ${bodyEn.toUpperCase()}</div>
-            <div style="${bn}font-weight:bold;font-size:1.05rem;">${bodyBn} সভার কার্যবিবরণীর অংশবিশেষ</div>
-            <div style="font-size:.88rem;margin-top:2px;">Resolution No. / সিদ্ধান্ত নং: <b>${resNo}</b></div>
+            <div style="font-weight:bold;font-size:1.1rem;">${T('EXTRACT OF THE MINUTES OF THE MEETING OF THE ', 'সভার কার্যবিবরণীর অংশবিশেষ &mdash; ')}${bodyTitle}</div>
+            <div style="font-size:.9rem;margin-top:2px;">${T('Resolution No.', 'সিদ্ধান্ত নং')}: <b>${resNo}</b></div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:.9rem;margin-bottom:8px;">
-            <tr><td style="${td}width:25%;"><b>Meeting No.</b><br><span style="${bn}">সভা নং</span></td><td style="${td}width:25%;">${mtgNo}</td><td style="${td}width:25%;"><b>Date</b><br><span style="${bn}">তারিখ</span></td><td style="${td}width:25%;">${dt}<br><span style="${bn}">${dtBn}</span></td></tr>
-            <tr><td style="${td}"><b>Time</b><br><span style="${bn}">সময়</span></td><td style="${td}">${tm}</td><td style="${td}"><b>Venue</b><br><span style="${bn}">স্থান</span></td><td style="${td}">${venue}</td></tr>
-            <tr><td style="${td}"><b>Chairperson</b><br><span style="${bn}">সভাপতি</span></td><td style="${td}" colspan="3">${chair} &mdash; ${auth.key === 'SMC' ? 'President / সভাপতি' : 'Member Secretary / সদস্য-সচিব'}</td></tr>
+            <tr><td style="${td}width:22%;"><b>${T('Meeting No.', 'সভা নং')}</b></td><td style="${td}width:28%;">${mtgNo}</td><td style="${td}width:22%;"><b>${T('Date', 'তারিখ')}</b></td><td style="${td}">${dt}</td></tr>
+            <tr><td style="${td}"><b>${T('Time', 'সময়')}</b></td><td style="${td}">${tm}</td><td style="${td}"><b>${T('Venue', 'স্থান')}</b></td><td style="${td}">${venue}</td></tr>
+            <tr><td style="${td}"><b>${T('Chairperson', 'সভাপতি')}</b></td><td style="${td}" colspan="3">${chair} &mdash; ${chairRole}</td></tr>
         </table>
-        <div style="font-weight:bold;margin:6px 0 3px;">Members present &nbsp;/&nbsp; <span style="${bn}">উপস্থিত সদস্যবৃন্দ</span></div>
+        <div style="font-weight:bold;margin:6px 0 3px;">${T('Members present', 'উপস্থিত সদস্যবৃন্দ')}</div>
         <table style="width:100%;border-collapse:collapse;font-size:.88rem;">
-            <tr><th style="${th}width:8%;">Sl.<br><span style="${bn}">ক্রম</span></th><th style="${th}">Name<br><span style="${bn}">নাম</span></th><th style="${th}width:30%;">Capacity<br><span style="${bn}">পদমর্যাদা</span></th><th style="${th}width:20%;">Signature<br><span style="${bn}">স্বাক্ষর</span></th></tr>
-            ${ckMembersRows()}
+            <tr><th style="${th}width:8%;">${T('Sl.', 'ক্রম')}</th><th style="${th}">${T('Name', 'নাম')}</th><th style="${th}width:30%;">${T('Capacity', 'পদমর্যাদা')}</th><th style="${th}width:20%;">${T('Signature', 'স্বাক্ষর')}</th></tr>
+            ${rows}
         </table>
-        <div style="margin:8px 0 2px;font-weight:bold;">Agenda &nbsp;/&nbsp; <span style="${bn}">আলোচ্যসূচি</span></div>
-        <div style="${box}">
-            <div style="text-align:justify;"><b>Agenda 1:</b> Consideration and approval of the prayer of <b>${ckEsc(name)}</b>, ${ckEsc(designation)}, for payment of ${p.hisHer} arrear salary for the period ${period} on account of ${getArrearTitle()}.</div>
-            <div style="${bn}text-align:justify;margin-top:3px;"><b>আলোচ্যসূচি ১:</b> ${ckEsc(name)}, ${ckEsc(designation)}-এর ${periodBn} সময়কালের বকেয়া বেতন (${ckReasonBn()} সংক্রান্ত) প্রদানের আবেদন বিবেচনা ও অনুমোদন।</div>
-        </div>
-        <div style="font-weight:bold;margin:8px 0 2px;">Discussion &nbsp;/&nbsp; <span style="${bn}">আলোচনা</span></div>
-        <p style="text-align:justify;margin:3px 0;">The ${auth.key === 'SMC' ? 'President' : 'Member Secretary'} welcomed the members and requested the ${ckHoiTitle()} to place the matter. The ${ckHoiTitle()} reported that ${ckEsc(name)} has submitted ${prayer ? 'a prayer dated ' + prayer : 'a prayer'} for payment of arrear salary for the period ${period}. ${ckApprovalText(p)} The gross arrear claim works out to <b>${amtEn}</b>. The relevant approval, fixation papers and the H.O.I. report were placed before the Committee, which were examined and found in order.</p>
-        <p style="${bn}text-align:justify;margin:3px 0;">সভাপতি/সদস্য-সচিব উপস্থিত সদস্যদের স্বাগত জানিয়ে প্রধান শিক্ষককে বিষয়টি উপস্থাপনের অনুরোধ করেন। প্রধান শিক্ষক জানান যে ${ckEsc(name)} ${periodBn} সময়কালের বকেয়া বেতন প্রাপ্তির জন্য ${prayer ? bnDigits(prayer) + ' তারিখে ' : ''}আবেদন করেছেন। জেলা বিদ্যালয় পরিদর্শক (মাধ্যমিক শিক্ষা), বাঁকুড়ার ${memo} নং স্মারকে অনুমোদিত বেতন নির্ধারণ ${bnDigits(wef)} তারিখ থেকে কার্যকর হয়েছে; সংশোধিত বেতন বর্তমানে প্রদান করা হলেও উক্ত সময়কালের বেতন পূর্বের বেতনক্রমে দেওয়া হয়েছিল। মোট বকেয়ার পরিমাণ <b>${amtBn}</b>। অনুমোদনপত্র, বেতন নির্ধারণের কাগজপত্র ও প্রধান শিক্ষকের প্রতিবেদন কমিটির সামনে উপস্থাপন করা হয় এবং যথাযথ পাওয়া যায়।</p>
-        <div style="font-weight:bold;margin:8px 0 2px;">Resolution &nbsp;/&nbsp; <span style="${bn}">সিদ্ধান্ত</span></div>
-        <div style="${box}">
-            <p style="text-align:justify;margin:2px 0;"><b>RESOLVED UNANIMOUSLY</b> that, on the basis of the report of the ${ckHoiTitle()} and the prayer of ${ckEsc(name)}, ${ckEsc(designation)}, the arrear salary claim for the period ${period} on account of ${getArrearTitle()}, with a gross claim amount of <b>${amtEn}</b>, is hereby <b>APPROVED</b>, and the ${ckHoiTitle()} is authorised to prepare the arrear bill and submit the relevant papers to the office of the D.I./S(S.E.), Bankura for necessary action and payment. It is further resolved that the said amount has not been claimed or drawn earlier.</p>
-            <p style="${bn}text-align:justify;margin:6px 0 2px;"><b>সর্বসম্মতিক্রমে সিদ্ধান্ত গৃহীত হয়</b> যে, প্রধান শিক্ষকের প্রতিবেদন ও ${ckEsc(name)}, ${ckEsc(designation)}-এর আবেদনের ভিত্তিতে ${periodBn} সময়কালের বকেয়া বেতন (${ckReasonBn()} সংক্রান্ত) বাবদ মোট <b>${amtBn}</b> দাবি <b>অনুমোদন</b> করা হল এবং প্রধান শিক্ষককে বকেয়া বেতনের বিল প্রস্তুত করে প্রয়োজনীয় কাগজপত্র জেলা বিদ্যালয় পরিদর্শক (মাধ্যমিক শিক্ষা), বাঁকুড়ার কার্যালয়ে পরবর্তী ব্যবস্থার জন্য পাঠানোর ক্ষমতা দেওয়া হল। উক্ত অর্থ ইতিপূর্বে দাবি বা উত্তোলন করা হয়নি।</p>
-        </div>
+        <div style="margin:8px 0 2px;font-weight:bold;">${T('Agenda', 'আলোচ্যসূচি')}</div>
+        <div style="${box}text-align:justify;">${agenda}</div>
+        <div style="font-weight:bold;margin:8px 0 2px;">${T('Discussion', 'আলোচনা')}</div>
+        <p style="text-align:justify;margin:3px 0;">${discussion}</p>
+        <div style="font-weight:bold;margin:8px 0 2px;">${T('Resolution', 'সিদ্ধান্ত')}</div>
+        <div style="${box}text-align:justify;">${resolved}</div>
         <table style="width:100%;border-collapse:collapse;font-size:.9rem;margin-top:4px;">
-            <tr><td style="${td}width:50%;"><b>Proposed by / প্রস্তাবক:</b><br>${proposer}</td><td style="${td}"><b>Seconded by / সমর্থক:</b><br>${seconder}</td></tr>
+            <tr><td style="${td}width:50%;"><b>${T('Proposed by', 'প্রস্তাবক')}:</b><br>${proposer}</td><td style="${td}"><b>${T('Seconded by', 'সমর্থক')}:</b><br>${seconder}</td></tr>
         </table>
-        <p style="margin:6px 0 0;font-size:.88rem;">The meeting ended with a vote of thanks to the Chair. &nbsp;<span style="${bn}">সভাপতিকে ধন্যবাদ জ্ঞাপনের পর সভার সমাপ্তি ঘোষণা করা হয়।</span></p>
+        <p style="margin:6px 0 0;font-size:.88rem;">${T('The meeting ended with a vote of thanks to the Chair.', 'সভাপতিকে ধন্যবাদ জ্ঞাপনের পর সভার সমাপ্তি ঘোষণা করা হয়।')}</p>
         <div style="display:flex;justify-content:space-between;margin-top:16mm;font-size:.9rem;page-break-inside:avoid;break-inside:avoid;">
-            <div style="text-align:center;">__________________________<br><b>${hoi}</b><br>${ckHoiTitle()} &amp; Secretary<br><span style="${bn}">প্রধান শিক্ষক ও সম্পাদক</span><br>${ckEsc(school)}</div>
-            <div style="text-align:center;">__________________________<br><b>${chair}</b><br>${auth.sign}<br><span style="${bn}">${auth.key === 'SMC' ? 'সভাপতি, বিদ্যালয় পরিচালন সমিতি' : 'সদস্য-সচিব, অ্যাডহক কমিটি'}</span><br>${ckEsc(school)}</div>
+            <div style="text-align:center;">__________________________<br><b>${hoi}</b><br>${hmRole} ${T('&amp; Secretary', 'ও সম্পাদক')}<br>${ckEsc(schoolName)}</div>
+            <div style="text-align:center;">__________________________<br><b>${chair}</b><br>${chairSign}<br>${ckEsc(schoolName)}</div>
         </div>
-        <div style="margin-top:8px;font-size:.8rem;text-align:center;">Certified that this is a true extract of the Minutes Book. / <span style="${bn}">প্রত্যয়ন করা যাচ্ছে যে এটি কার্যবিবরণী বহির যথার্থ অংশ।</span></div>
+        <div style="margin-top:8px;font-size:.8rem;text-align:center;">${T('Certified that this is a true extract of the Minutes Book.', 'প্রত্যয়ন করা যাচ্ছে যে এটি কার্যবিবরণী বহির যথার্থ অংশ।')}</div>
     </div>`;
 }
 
