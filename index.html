@@ -1016,6 +1016,7 @@ table.fxf-emol table td{text-align:left;border:none}
             <select id="ckCommittee"><option value="Administrator" selected>Administrator</option><option value="SMC">School Managing Committee (President)</option><option value="AdHoc">Ad-hoc Committee (Member Secretary)</option></select></div>
         <div class="side-field"><label>Order / Resolution No. (Administrator / Committee)</label><input id="ckOrderNo" type="text" placeholder="e.g. 12/2026"></div>
         <div class="side-field"><label>Order / Resolution Date</label><input id="ckOrderDate" type="date"></div>
+        <div class="side-field"><label>Managing / Ad-hoc Committee valid up to <em>(for status certificate)</em></label><input id="ckMcTermTo" type="date"></div>
         <div class="side-field"><label>Resolution language <em>(Managing / Ad-hoc Committee)</em></label><select id="ckMtgLang"><option value="bn" selected>Bengali only</option><option value="en">English only</option></select></div>
         <div class="side-field"><label>Meeting No. <em>(Managing / Ad-hoc Committee only)</em></label><input id="ckMtgNo" type="text" placeholder="e.g. 5/2026"></div>
         <div class="side-field"><label>Meeting Time</label><input id="ckMtgTime" type="text" placeholder="e.g. 11:30 AM"></div>
@@ -1637,6 +1638,7 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="doc-card"><b>HOI Report &amp; Admin Order</b><button class="btn-doc" onclick="showDoc('admn')">Preview / Print</button></div>
             <div class="doc-card"><b>ANNEXURE - 1 (Page -2)</b><button class="btn-doc" onclick="showDoc('annex1')">Preview / Print</button></div>
             <div class="doc-card"><b>ANNEX Calculation Sheet</b><button class="btn-doc" style="background:#0284c7;" onclick="showDoc('annex')">Preview / Print</button></div>
+            <div class="doc-card"><b>Certificate &mdash; Status of School Administration</b><button class="btn-doc" onclick="showDoc('admstatus')">Preview / Print</button></div>
             <div class="doc-card"><b>Non-Drawal Certificate</b><button class="btn-doc" onclick="showDoc('nondrawl')">Preview / Print</button></div>
             <div class="doc-card"><b>Spouse Certificate</b><button class="btn-doc" onclick="showDoc('spouse')">Preview / Print</button></div>
             <div class="doc-card"><b>HRA &amp; Spouse Declaration</b><button class="btn-doc" onclick="showDoc('decl')">Preview / Print</button></div>
@@ -9303,6 +9305,40 @@ function getArrearReasonPhrase() {
     }
 }
 
+function docAdmStatus() {
+    const auth = ckAuthority();
+    const school = ckEsc((val('schoolName') || '').toUpperCase());
+    const term = val('ckMcTermTo') ? fmtDMY(val('ckMcTermTo')) : '________________';
+    let points;
+    if (auth.key === 'Administrator') {
+        points = [
+            'The Administrator has been functioning now in this school.',
+            'There is no court case or any type of litigation against the appointment of the Administrator.'
+        ];
+    } else {
+        const body = auth.key === 'SMC' ? 'Managing Committee' : 'Ad-hoc Committee';
+        points = [
+            `The ${body} of ${school} has been functioning now.`,
+            `The term of the valid ${body} is up to <b>${term}</b>.`,
+            `There is no Court case, legal bar, or any type of litigation regarding the ${auth.key === 'SMC' ? 'reconstitution' : 'constitution'} of the ${body} of ${school}.`
+        ];
+    }
+    return `
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:1rem;line-height:1.7;padding:10px;">
+        ${padlhHtml()}
+        <div style="display:flex;justify-content:space-between;margin:6px 0 14px;"><div>Memo No. _______________</div><div>Date : _______________</div></div>
+        <div style="text-align:center;font-weight:bold;font-size:1.2rem;text-decoration:underline;margin:18px 0 22px;">Certificate Regarding Status of School Administration</div>
+        <div style="font-weight:bold;margin-bottom:8px;">Certified that:</div>
+        <ol style="margin:0 0 0 28px;padding:0;text-align:justify;">
+            ${points.map(t => `<li style="margin:10px 0;padding-left:6px;">${t}</li>`).join('')}
+        </ol>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:30mm;page-break-inside:avoid;break-inside:avoid;">
+            <div style="border:1px dashed #000;padding:14px 22px;font-size:.8rem;">Stamp / Seal of H.O.I.</div>
+            <div style="text-align:center;">__________________________<br><b>${ckEsc(val('ckHoiName')) || 'Head of the Institution'}</b><br>${ckHoiTitle()}<br>${ckEsc(excelProperCase(val('schoolName')))}</div>
+        </div>
+    </div>`;
+}
+
 function docNonDrawal() {
     const years = val('yearsCompleted') || '18';
     const completion = val('serviceCompletionDate') ? fmtDMY(val('serviceCompletionDate')) : fmtDMY(val('benefitDate'));
@@ -9932,6 +9968,7 @@ function showDoc(type) {
     else if (type === 'app') content = docApp();
     else if (type === 'admn') content = docAdmn();
     else if (type === 'nondrawl') content = docNonDrawal();
+    else if (type === 'admstatus') content = docAdmStatus();
     else if (type === 'spouse') content = docSpouseCert();
     else if (type === 'decl') content = docDecl();
     else if (type === 'correction') content = docCorrection();
