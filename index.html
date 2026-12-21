@@ -8981,7 +8981,7 @@ function docCover() {
     const hoi = [val('ckHoiName'), ckHoiTitle()].filter(Boolean).join(', ');
     const pc = 'print-color-adjust:exact;-webkit-print-color-adjust:exact;';
     return `
-    <div style="font-family:'Times New Roman',Times,serif;color:#000;height:272mm;box-sizing:border-box;border:4px double #0f172a;padding:10mm 11mm;display:flex;flex-direction:column;${pc}">
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;height:272mm;box-sizing:border-box;border:4px double #1e3a8a;padding:10mm 11mm;display:flex;flex-direction:column;${pc}">
         <div style="display:flex;justify-content:space-between;font-size:10pt;font-weight:bold;">
             <div>${ckEsc(val('departmentName'))}</div>
             <div style="text-align:right;">E-mail: ${ckEsc(val('schoolEmail'))}<br>Mob: ${ckEsc(val('hoiContact'))}</div>
@@ -8991,28 +8991,28 @@ function docCover() {
             <div style="font-size:11.5pt;font-weight:bold;margin-top:3mm;">${ckEsc(val('schoolAddress')).toUpperCase()}</div>
         </div>
         <div style="margin:7mm auto 0;display:flex;gap:6mm;font-weight:bold;font-size:13pt;">
-            <div style="border:2px solid #0f172a;padding:2mm 6mm;">SUB-DIVISION : ${ckEsc(val('subDivision')).toUpperCase()}</div>
-            <div style="border:2px solid #0f172a;padding:2mm 6mm;">BLOCK : ${ckEsc(val('block')).toUpperCase()}</div>
+            <div style="border:2px solid #1e3a8a;background:#eaf0fb;padding:2mm 6mm;">SUB-DIVISION : ${ckEsc(val('subDivision')).toUpperCase()}</div>
+            <div style="border:2px solid #1e3a8a;background:#eaf0fb;padding:2mm 6mm;">BLOCK : ${ckEsc(val('block')).toUpperCase()}</div>
         </div>
-        <div style="background:#0f172a;color:#fff;text-align:center;margin-top:11mm;padding:5mm 4mm;${pc}">
+        <div style="background:#eaf0fb;color:#1e3a8a;border-top:3px solid #1e3a8a;border-bottom:3px solid #1e3a8a;text-align:center;margin-top:11mm;padding:5mm 4mm;${pc}">
             <div style="font-size:26pt;font-weight:bold;letter-spacing:3px;">ARREAR SALARY CLAIM</div>
-            <div style="font-size:12pt;margin-top:2mm;letter-spacing:1px;">FILE FOR VETTING &mdash; CHECKLIST CUM TOPSHEET ENCLOSED</div>
+            <div style="font-size:12pt;margin-top:2mm;letter-spacing:1px;color:#334155;">FILE FOR VETTING &mdash; CHECKLIST CUM TOPSHEET ENCLOSED</div>
         </div>
         <div style="text-align:center;margin-top:8mm;font-size:13pt;font-weight:bold;line-height:1.5;text-transform:uppercase;">
             ON ACCOUNT OF ${getArrearTitle()}
         </div>
-        <div style="margin-top:7mm;border:3px solid #0f172a;text-align:center;padding:5mm;">
+        <div style="margin-top:7mm;border:3px solid #1e3a8a;text-align:center;padding:5mm;">
             <div style="font-size:10.5pt;font-weight:bold;letter-spacing:2px;">NAME OF THE CLAIMANT</div>
             <div style="font-size:24pt;font-weight:bold;margin-top:2mm;">${ckEsc(val('staffName')).toUpperCase()}</div>
             <div style="font-size:14pt;font-weight:bold;margin-top:1mm;">${ckEsc(val('designation')).toUpperCase()}</div>
             ${val('ckIosms') ? `<div style="font-size:11pt;margin-top:2mm;">iOSMS Employee Code : <b>${ckEsc(val('ckIosms'))}</b></div>` : ''}
         </div>
         <div style="display:flex;gap:6mm;margin-top:7mm;">
-            <div style="flex:1.25;border:2px solid #0f172a;text-align:center;padding:4mm;">
+            <div style="flex:1.25;border:2px solid #1e3a8a;text-align:center;padding:4mm;">
                 <div style="font-size:10pt;font-weight:bold;letter-spacing:2px;">CLAIM PERIOD</div>
                 <div style="font-size:15pt;font-weight:bold;margin-top:2mm;">${fmtDMY(val('arrearFrom'))} &nbsp;TO&nbsp; ${fmtDMY(val('arrearTo'))}</div>
             </div>
-            <div style="flex:1;border:2px solid #0f172a;background:#e2e8f0;text-align:center;padding:4mm;${pc}">
+            <div style="flex:1;border:2px solid #15803d;background:#e8f5ee;text-align:center;padding:4mm;${pc}">
                 <div style="font-size:10pt;font-weight:bold;letter-spacing:2px;">GROSS CLAIM AMOUNT</div>
                 <div style="font-size:20pt;font-weight:bold;margin-top:1mm;">Rs. ${ckInr(gross)}/-</div>
             </div>
@@ -13074,6 +13074,51 @@ window.PADLH_CFG = {
     };
     if (print) print.insertAdjacentElement('afterend', b);
   });
+})();
+</script>
+<style id="tfPrintFriendlyCss">
+@media print{
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}
+</style>
+<script id="tfPrintFriendlyJs">
+/* Printer-friendly colour: any dark solid fill (black banners, dark table headers) is printed as a light tint of the
+   same colour with coloured text and a coloured outline, so documents stay coloured but use very little ink. */
+(function () {
+    var saved = [];
+    function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var p = m[1].split(',').map(parseFloat); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+    function lum(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; }
+    function mix(c, t) { return 'rgb(' + [c.r, c.g, c.b].map(function (v) { return Math.round(v + (255 - v) * t); }).join(',') + ')'; }
+    function solid(c) { return 'rgb(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ')'; }
+    function remember(el) { saved.push([el, el.getAttribute('style')]); }
+    function revert() {
+        saved.forEach(function (x) { if (x[1] === null) x[0].removeAttribute('style'); else x[0].setAttribute('style', x[1]); });
+        saved = [];
+    }
+    function apply() {
+        revert();
+        var els = document.querySelectorAll('[style*="background"], th, thead, [bgcolor]');
+        for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.closest && el.closest('[data-keep-dark]')) continue;
+            var cs = getComputedStyle(el), bg = parse(cs.backgroundColor);
+            if (!bg || bg.a < 0.6 || lum(bg) >= 120) continue;
+            remember(el);
+            var ink = solid(bg);
+            el.style.setProperty('background-color', mix(bg, 0.88), 'important');
+            el.style.setProperty('box-shadow', 'inset 0 0 0 1.5px ' + ink, 'important');
+            var tc = parse(cs.color);
+            if (!tc || lum(tc) > 150) el.style.setProperty('color', ink, 'important');
+            var kids = el.querySelectorAll('*');
+            for (var k = 0; k < kids.length; k++) {
+                var kc = parse(getComputedStyle(kids[k]).color);
+                if (kc && lum(kc) > 150) { remember(kids[k]); kids[k].style.setProperty('color', ink, 'important'); }
+            }
+        }
+    }
+    window.addEventListener('beforeprint', apply);
+    window.addEventListener('afterprint', revert);
+    window.tfPrintFriendlyApply = apply;
 })();
 </script>
 </body>
