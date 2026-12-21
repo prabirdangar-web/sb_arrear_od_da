@@ -9106,10 +9106,17 @@ function docApp() {
     const endorse = claimantHoi
         ? `<div style="font-weight:bold;text-decoration:underline;">Forwarding Note of ${auth.sign}</div>
            <p style="text-align:justify;margin:4px 0;">Forwarded to ${val('diOffice')} for kind consideration. The prayer of the Head of the Institution, which specifically mentions the reason, period and gross amount of the claim, is submitted in original and is duly forwarded for necessary action.</p>
-           <div style="text-align:right;margin-top:14mm;">__________________________<br><b>${auth.sign}</b><br>${excelProperCase(school)}</div>`
+           <div style="text-align:right;margin-top:9mm;line-height:1.35;">__________________________<br><b>${auth.sign}</b><br>${excelProperCase(school)}</div>`
         : `<div style="font-weight:bold;text-decoration:underline;">Forwarding Note of the ${ckHoiTitle()}</div>
            <p style="text-align:justify;margin:4px 0;">Forwarded to ${fwdTo} for kind consideration and necessary action. The above prayer, specifically mentioning the reason, period and gross amount of the claim, is submitted in original, and the particulars stated therein have been verified from the records of the school.</p>
-           <div style="text-align:right;margin-top:14mm;">__________________________<br><b>${ckEsc(val('ckHoiName')) || ''}</b><br>${ckHoiTitle()}<br>${excelProperCase(school)}</div>`;
+           <div style="text-align:right;margin-top:9mm;line-height:1.35;">__________________________${val('ckHoiName') ? '<br><b>' + ckEsc(val('ckHoiName')) + '</b>' : ''}<br>${ckHoiTitle()}<br>${excelProperCase(school)}</div>`;
+    const authNote = auth.key === 'Administrator'
+        ? `<div style="font-weight:bold;text-decoration:underline;">Note of the Administrator</div>
+           <p style="text-align:justify;margin:4px 0;">Received on ____________ . The prayer of ${name}, ${designation}, duly forwarded by the ${ckHoiTitle()}, has been placed before me. The reason (${getArrearTitle()}), the period (${ckClaimPeriod()}) and the gross amount (${ckGrossText()}) of the claim have been noted. The papers have been examined and the matter is taken up for passing of the Order.</p>
+           <div style="text-align:right;margin-top:9mm;line-height:1.35;">__________________________<br><b>Administrator</b><br>${excelProperCase(school)}</div>`
+        : `<div style="font-weight:bold;text-decoration:underline;">Note of the ${auth.to.replace(/^The /, '')}, ${auth.body}</div>
+           <p style="text-align:justify;margin:4px 0;">Received on ____________ . The prayer of ${name}, ${designation}, duly forwarded by the ${ckHoiTitle()}, has been placed before me. The reason (${getArrearTitle()}), the period (${ckClaimPeriod()}) and the gross amount (${ckGrossText()}) of the claim have been noted. The matter is to be placed before the ${auth.body} for Resolution in its meeting${gap ? ' to be held on or after <b>' + gap + '</b> (minimum gap of 7 days from the date of prayer)' : ' after a minimum gap of 7 days from the date of prayer'}.</p>
+           <div style="text-align:right;margin-top:9mm;line-height:1.35;">__________________________<br><b>${auth.sign}</b><br>${excelProperCase(school)}</div>`;
     return `
     <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.97rem;line-height:1.5;padding:10px;">
         <div style="text-align:right;">Date : ${prayer}</div>
@@ -9122,7 +9129,8 @@ function docApp() {
         <div style="display:flex;justify-content:space-between;margin-top:18px;font-weight:bold;">
             <div>Thanking you,</div><div style="text-align:center;">Yours faithfully,<br><br><br><strong>${name.toUpperCase()} ; ${designation.toUpperCase()}</strong></div>
         </div>
-        <div style="margin-top:14px;border:1px solid #000;padding:7px 10px;font-size:0.93rem;page-break-inside:avoid;">${endorse}</div>
+        <div style="margin-top:10px;border:1px solid #000;padding:7px 10px;font-size:0.93rem;page-break-inside:avoid;">${endorse}</div>
+        ${claimantHoi ? '' : `<div style="margin-top:8px;border:1px solid #000;padding:7px 10px;font-size:0.93rem;page-break-inside:avoid;">${authNote}</div>`}
         <div class="ofc-noprint" style="margin-top:10px;border:1px dashed #b45309;background:#fffbeb;padding:6px 10px;font:12px sans-serif;color:#92400e;">
             Note (screen only): This prayer must be submitted in original${claimantHoi ? ' and forwarded by ' + auth.sign : ' through the Head of the Institution'}.${auth.key !== 'Administrator' ? ' There must be a gap of minimum 7 days between this prayer and the date of ' + auth.ordWord.toLowerCase() + (gap ? ' &mdash; earliest date of ' + auth.ordWord.toLowerCase() + ': <b>' + gap + '</b>.' : ' &mdash; set the Date of Prayer in the sidebar to see the earliest date.') : ''}
         </div>
