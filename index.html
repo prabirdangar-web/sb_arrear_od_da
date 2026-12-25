@@ -908,6 +908,7 @@ table.fxf-emol table td{text-align:left;border:none}
         <button class="tb-btn tb-ico" type="button" onclick="triggerImportSingle()" title="Import Single (JSON)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
       </span>
       <span class="tb-mini">Bulk
+        <button class="tb-btn" type="button" style="background:#b91c1c;color:#fff;" onclick="removeSelectedStaff()" title="Remove selected staff">&#128465; Remove Staff</button>
         <button class="tb-btn tb-ico" type="button" onclick="exportBulkRecordsJSON()" title="Export Bulk / All (JSON)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
         <button class="tb-btn tb-ico" type="button" onclick="triggerImportBulk()" title="Import Bulk / All (JSON)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
       </span>
@@ -2792,6 +2793,10 @@ const ARREAR_DOC_REF = (function () {
                 }
             }
             await Promise.all(writes);
+        },
+        async remove(keys) {
+            await ready();
+            await Promise.all(keys.map(k => splitDocRef('arrearRec__', k).delete().then(() => { delete lastRead['arrearRec__' + k]; })));
         }
     };
 })();
@@ -2805,7 +2810,7 @@ async function getSbRecords() {
 }
 
 /* Tick-list to choose which staff to import. Resolves with the chosen keys, or null on Cancel. */
-function pickStaffToImport(items, title) {
+function pickStaffToImport(items, title, okText) {
     return new Promise(resolve => {
         const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const box = document.createElement('div');
@@ -2817,7 +2822,7 @@ function pickStaffToImport(items, title) {
             + '<div style="overflow:auto;border:1px solid #e2e8f0;border-radius:6px;flex:1;">'
             + items.slice().sort((a, b) => a.label.localeCompare(b.label)).map(i =>
                 '<label style="display:flex;gap:8px;padding:6px 8px;border-bottom:1px solid #f1f5f9;"><input type="checkbox" value="' + esc(i.key) + '"><span>' + esc(i.label) + '</span></label>').join('')
-            + '</div><div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" data-cancel>Cancel</button><button type="button" data-ok disabled>Import selected</button></div></div>';
+            + '</div><div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" data-cancel>Cancel</button><button type="button" data-ok disabled>' + esc(okText || 'Import selected') + '</button></div></div>';
         document.body.appendChild(box);
         const q = s => box.querySelector(s), ticks = () => Array.from(box.querySelectorAll('input[type=checkbox]'));
         const count = () => { const n = ticks().filter(c => c.checked).length; q('[data-count]').textContent = n + ' selected'; q('[data-ok]').disabled = !n; };
@@ -2833,6 +2838,13 @@ function pickStaffToImport(items, title) {
         q('[data-ok]').onclick = () => done(ticks().filter(c => c.checked).map(c => c.value));
         count();
     });
+}
+
+function downloadRemovedBackup(payload, name) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name + '_' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
 
 // Auth/Firestore startup diagnostic. This does not save or modify any record.
@@ -10630,6 +10642,27 @@ async function importAllStaffFromRopaFixation() {
             advice = '\n\nFirestore Rules must allow request.auth != null for both /tfhs/ropaPayFixation and /tfhs/arrearOdDaSystem.';
         }
         alert(`Could not import staff from the Pay Fixation tool:\n${err.message || err}${code}${advice}`);
+    }
+}
+
+// ---- REMOVE SELECTED STAFF (a backup file of the removed records is downloaded first) ----
+async function removeSelectedStaff() {
+    try {
+        await ensureFirebaseAuth();
+        const all = (await ARREAR_DOC_REF.get()).data().records;
+        const keys = Object.keys(all);
+        if (!keys.length) { alert('No saved staff records found.'); return; }
+        const picked = await pickStaffToImport(keys.map(k => { const f = all[k].fields || {}; return { key: k, label: f.staffName ? f.staffName + ' - ' + (f.schoolName || '') : k }; }), 'Choose staff to REMOVE', 'Remove selected');
+        if (!picked) return;
+        const names = picked.map(k => (all[k].fields && all[k].fields.staffName) || k);
+        if (!confirm('Remove ' + picked.length + ' staff from this tool?\n\n' + names.join(', ') + '\n\nA backup file will be downloaded first.')) return;
+        downloadRemovedBackup({ type: 'ARREAR_BULK_RECORDS', records: picked.reduce((o, k) => (o[k] = all[k], o), {}) }, 'removed_arrear_staff');
+        await ARREAR_DOC_REF.remove(picked);
+        await refreshSavedRecordsList();
+        alert(picked.length + ' staff removed.');
+    } catch (err) {
+        console.error('Remove staff failed:', err);
+        alert('Could not remove staff:\n' + (err.message || err));
     }
 }
 
