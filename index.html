@@ -2673,8 +2673,7 @@ async function ckImportOneFromSb(key) {
             localStorage.removeItem('TFHS_SB_TO_ARREAR');
         } catch (e) { src = null; }
         if (!src) {
-            const rs = await ROPA_FIXATION_DOC_REF.get({ source: 'server' });
-            const recs = (rs.exists && rs.data().records && typeof rs.data().records === 'object') ? rs.data().records : {};
+            const recs = await getSbRecords();
             src = recs[key] || null;
         }
         if (!src) { alert('Teacher "' + key + '" was not found in the Pay Fixation / Service Book tool. Save the teacher there first.'); return; }
@@ -2734,7 +2733,107 @@ async function ensureFirebaseAuth() {
 // This tool stores ALL staff records inside ONE document, matching the same
 // single-document-per-tool pattern used by the rest of /tfhs (staffPattern,
 // salaryPortal, etc.) -- "records" is a map keyed by a School__Staff id.
-const ARREAR_DOC_REF = db.collection('tfhs').doc('arrearOdDaSystem');
+/* One document per staff (tfhs/arrearRec__ID) and per school profile (tfhs/arrearSchool__ID), so the
+   1 MB per-document limit is no longer shared. get()/set() behave like the old single document.
+   The old tfhs/arrearOdDaSystem is copied once and then kept unchanged as a backup. */
+const ARREAR_OLD_REF = db.collection('tfhs').doc('arrearOdDaSystem');
+const stableJSON = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x))
+    ? Object.keys(x).sort().reduce((o, key) => (o[key] = x[key], o), {}) : x);
+function splitDocRef(prefix, key) { return db.collection('tfhs').doc(prefix + encodeURIComponent(key).replace(/\./g, '%2E')); }
+async function readSplitDocs(prefix, field) {
+    const id = firebase.firestore.FieldPath.documentId();
+    const qs = await db.collection('tfhs').where(id, '>=', prefix).where(id, '<', prefix + '\uf8ff').get({ source: 'server' });
+    const out = {};
+    qs.forEach(d => { const x = d.data(); if (x.key && x[field]) out[x.key] = x[field]; });
+    return out;
+}
+function withoutLogin(rec) {
+    if (rec && rec.fields) { delete rec.fields.authEmail; delete rec.fields.authPassword; }
+    return rec;
+}
+const ARREAR_DOC_REF = (function () {
+    let lastRead = {}, migration = null;
+    const meta = db.collection('tfhs').doc('arrearMeta');
+    async function migrate() {
+        if ((await meta.get({ source: 'server' })).exists) return;
+        const old = await ARREAR_OLD_REF.get({ source: 'server' });
+        const data = old.exists ? old.data() : {};
+        for (const [prefix, field, map] of [['arrearRec__', 'record', data.records || {}], ['arrearSchool__', 'profile', data.schoolProfiles || {}]]) {
+            for (const key of Object.keys(map)) {
+                const ref = splitDocRef(prefix, key);
+                if ((await ref.get({ source: 'server' })).exists) continue;
+                await ref.set({ key: key, [field]: withoutLogin(map[key]) });
+            }
+        }
+        await meta.set({ migratedAt: new Date().toISOString() });
+    }
+    function ready() {
+        if (!migration) migration = migrate().catch(e => { migration = null; throw e; });
+        return migration;
+    }
+    return {
+        async get() {
+            await ready();
+            const records = await readSplitDocs('arrearRec__', 'record');
+            const schoolProfiles = await readSplitDocs('arrearSchool__', 'profile');
+            lastRead = {};
+            Object.keys(records).forEach(k => lastRead['arrearRec__' + k] = stableJSON(records[k]));
+            Object.keys(schoolProfiles).forEach(k => lastRead['arrearSchool__' + k] = stableJSON(schoolProfiles[k]));
+            return { exists: true, data: () => ({ records, schoolProfiles }) };
+        },
+        async set(data) {
+            await ready();
+            const writes = [];
+            for (const [prefix, field, map] of [['arrearRec__', 'record', data.records || {}], ['arrearSchool__', 'profile', data.schoolProfiles || {}]]) {
+                for (const key of Object.keys(map)) {
+                    const value = withoutLogin(map[key]), json = stableJSON(value);
+                    if (lastRead[prefix + key] === json) continue;
+                    writes.push(splitDocRef(prefix, key).set({ key: key, [field]: value }).then(() => { lastRead[prefix + key] = json; }));
+                }
+            }
+            await Promise.all(writes);
+        }
+    };
+})();
+
+/* Staff records of the Pay Fixation / Service Book tool (sb.html): new per-teacher documents,
+   or the old single document if sb.html has not moved its data yet. */
+async function getSbRecords() {
+    if ((await db.collection('tfhs').doc('ropaPFmeta').get({ source: 'server' })).exists) return readSplitDocs('ropaPF__', 'record');
+    const old = await db.collection('tfhs').doc('ropaPayFixation').get({ source: 'server' });
+    return (old.exists && old.data().records) || {};
+}
+
+/* Tick-list to choose which staff to import. Resolves with the chosen keys, or null on Cancel. */
+function pickStaffToImport(items, title) {
+    return new Promise(resolve => {
+        const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const box = document.createElement('div');
+        box.id = 'staffPicker';
+        box.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:12px;';
+        box.innerHTML = '<div style="background:#fff;color:#0f172a;border-radius:10px;width:100%;max-width:480px;max-height:90%;display:flex;flex-direction:column;padding:14px;gap:8px;">'
+            + '<b>' + esc(title) + '</b><input type="search" data-q placeholder="Search name..." style="padding:7px;border:1px solid #cbd5e1;border-radius:6px;">'
+            + '<div><button type="button" data-all>Select all shown</button> <button type="button" data-none>Clear</button> <span data-count></span></div>'
+            + '<div style="overflow:auto;border:1px solid #e2e8f0;border-radius:6px;flex:1;">'
+            + items.slice().sort((a, b) => a.label.localeCompare(b.label)).map(i =>
+                '<label style="display:flex;gap:8px;padding:6px 8px;border-bottom:1px solid #f1f5f9;"><input type="checkbox" value="' + esc(i.key) + '"><span>' + esc(i.label) + '</span></label>').join('')
+            + '</div><div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" data-cancel>Cancel</button><button type="button" data-ok disabled>Import selected</button></div></div>';
+        document.body.appendChild(box);
+        const q = s => box.querySelector(s), ticks = () => Array.from(box.querySelectorAll('input[type=checkbox]'));
+        const count = () => { const n = ticks().filter(c => c.checked).length; q('[data-count]').textContent = n + ' selected'; q('[data-ok]').disabled = !n; };
+        const done = v => { box.remove(); resolve(v); };
+        box.addEventListener('change', count);
+        q('[data-q]').addEventListener('input', e => {
+            const t = e.target.value.toLowerCase();
+            ticks().forEach(c => c.parentElement.style.display = c.parentElement.textContent.toLowerCase().includes(t) ? 'flex' : 'none');
+        });
+        q('[data-all]').onclick = () => { ticks().forEach(c => { if (c.parentElement.style.display !== 'none') c.checked = true; }); count(); };
+        q('[data-none]').onclick = () => { ticks().forEach(c => c.checked = false); count(); };
+        q('[data-cancel]').onclick = () => done(null);
+        q('[data-ok]').onclick = () => done(ticks().filter(c => c.checked).map(c => c.value));
+        count();
+    });
+}
 
 // Auth/Firestore startup diagnostic. This does not save or modify any record.
 // Resolves once sign-in state is known (either a real user, or null if
@@ -2754,6 +2853,7 @@ window.firebaseDatabaseReady = new Promise(resolve => {
 function collectFormFields() {
     const data = {};
     document.querySelectorAll('.container input[id], .container select[id], .container textarea[id]').forEach(el => {
+        if (el.type === 'password' || el.id === 'authEmail') return;
         if (el.type === 'checkbox') data[el.id] = el.checked;
         else data[el.id] = el.value;
     });
@@ -2764,7 +2864,7 @@ function applyFormFields(data) {
     if (!data) return;
     Object.keys(data).forEach(id => {
         const el = document.getElementById(id);
-        if (!el) return;
+        if (!el || el.type === 'password' || id === 'authEmail') return;
         if (el.type === 'checkbox') el.checked = !!data[id];
         else el.value = data[id];
     });
@@ -6224,8 +6324,7 @@ async function fetch18YFromSb() {
     say('Fetching ' + name + ' from SB&hellip;');
     try {
         await ensureFirebaseAuth();
-        const snap = await ROPA_FIXATION_DOC_REF.get({ source: 'server' });
-        const recs = (snap.exists && snap.data().records && typeof snap.data().records === 'object') ? snap.data().records : {};
+        const recs = await getSbRecords();
         const key = Object.keys(recs).find(k => norm(k) === name || norm((recs[k] && recs[k].fields && recs[k].fields.staffName) || (recs[k] && recs[k].staffName)) === name);
         if (!key) { say('&#10007; No saved SB record found for &ldquo;' + name + '&rdquo;. Section 6 not changed.', '#b91c1c'); return; }
         const src = recs[key] || {}, sf = src.fields || {};
@@ -10011,23 +10110,8 @@ async function saveFullArrearDataToDB() {
         const user = await ensureFirebaseAuth();
         const record = buildFullRecord();
 
-        // Update the records map atomically. Using a transaction avoids the
-        // dynamic-field-path problem and also prevents two browser tabs from
-        // overwriting each other's staff records.
-        await db.runTransaction(async transaction => {
-            const snap = await transaction.get(ARREAR_DOC_REF);
-            const data = snap.exists ? (snap.data() || {}) : {};
-            const existingRecords = (data.records && typeof data.records === 'object')
-                ? data.records : {};
-            const records = Object.assign({}, existingRecords);
-            records[docId] = record;
-
-            transaction.set(ARREAR_DOC_REF, {
-                records: records,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-                lastSavedByUid: user.uid
-            }, { merge: true });
-        });
+        // Writes only this staff's own document
+        await ARREAR_DOC_REF.set({ records: { [docId]: record } });
 
         // Ask Firestore for the server copy, not a stale browser cache.
         const verifySnap = await ARREAR_DOC_REF.get({ source: 'server' });
@@ -10428,9 +10512,7 @@ function mapSbLeaveEntriesToLwpRows(src) {
 async function importAllStaffFromRopaFixation() {
     try {
         await ensureFirebaseAuth();
-        const ropaSnap = await ROPA_FIXATION_DOC_REF.get({ source: 'server' });
-        const ropaRecords = (ropaSnap.exists && ropaSnap.data().records && typeof ropaSnap.data().records === 'object')
-            ? ropaSnap.data().records : {};
+        const ropaRecords = await getSbRecords();
         const ropaKeys = Object.keys(ropaRecords);
 
         if (ropaKeys.length === 0) {
@@ -10438,11 +10520,14 @@ async function importAllStaffFromRopaFixation() {
             return;
         }
 
+        const picked = await pickStaffToImport(ropaKeys.map(k => ({ key: k, label: (ropaRecords[k].fields && ropaRecords[k].fields.staffName) || k })), 'Choose staff to import from Service Book');
+        if (!picked) return;
+
         // Build the list of { docId, staffName, schoolName, matchedFields } to import,
         // skipping any teacher record with no usable Staff Name.
         const fallbackSchool = val('schoolName') || '';
         const toImport = [];
-        ropaKeys.forEach(key => {
+        picked.forEach(key => {
             const src = ropaRecords[key] || {};
             const srcFields = src.fields || {};
             const staffName = (srcFields.staffName || src.staffName || key || '').trim();
@@ -10594,8 +10679,11 @@ function handleImportBulkFile(event) {
             } else {
                 throw new Error('This does not look like a bulk/all-staff Arrear JSON export.');
             }
-            const ids = Object.keys(incoming);
-            if (ids.length === 0) throw new Error('No staff records found inside this file.');
+            const allIds = Object.keys(incoming);
+            if (allIds.length === 0) throw new Error('No staff records found inside this file.');
+            const ids = await pickStaffToImport(allIds.map(k => { const f = (incoming[k] && incoming[k].fields) || {}; return { key: k, label: f.staffName ? f.staffName + ' - ' + (f.schoolName || '') : k }; }), 'Choose staff to import from file');
+            if (!ids) { event.target.value = ''; return; }
+            incoming = ids.reduce((o, k) => (o[k] = incoming[k], o), {});
 
             const proceed = confirm(
                 `This file contains ${ids.length} staff record(s).\n\n` +
@@ -11842,13 +11930,7 @@ async function profSaveToDB(){
     profStatus('Saving...');
     const user = await ensureFirebaseAuth();
     const prof = profCollect();
-    await db.runTransaction(async tx => {
-      const snap = await tx.get(ARREAR_DOC_REF);
-      const data = snap.exists ? (snap.data() || {}) : {};
-      const sp = Object.assign({}, (data.schoolProfiles && typeof data.schoolProfiles === 'object') ? data.schoolProfiles : {});
-      sp[slug] = { schoolName: val('schoolName'), fields: prof.school, savedAt: new Date().toISOString() };
-      tx.set(ARREAR_DOC_REF, { schoolProfiles: sp, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), lastSavedByUid: user.uid }, { merge: true });
-    });
+    await ARREAR_DOC_REF.set({ schoolProfiles: { [slug]: { schoolName: val('schoolName'), fields: prof.school, savedAt: new Date().toISOString() } } });
     profStatus('School profile saved. Saving staff record...');
     await saveFullArrearDataToDB();      // staff record (carries the staff profile block too)
     profStatus('Saved to DB');
