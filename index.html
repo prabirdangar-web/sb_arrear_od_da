@@ -2362,6 +2362,9 @@ table.fxf-emol table td{text-align:left;border:none}
 #tabJointHra .jh-t{border-collapse:collapse;width:100%;font-size:.8rem;background:#fff;color:#000}
 #tabJointHra .jh-t td,#tabJointHra .jh-t th{border:1px solid #94a3b8;padding:3px 6px;text-align:right}
 #tabJointHra .jh-t tr.x td{background:#fee2e2}
+#tabJointHra .jh-t input{width:90px;text-align:right;padding:2px 4px;margin:0}
+#tabJointHra .jh-t input::placeholder{color:#64748b}
+#tabJointHra .jh-t thead th{position:sticky;top:0;background:#e2e8f0}
 #jhSum{font-size:1.05rem;font-weight:700;margin:12px 0}
 </style>
 <h3>Joint H.R.A. Dashboard (Husband &amp; Wife)</h3>
@@ -2378,15 +2381,20 @@ table.fxf-emol table td{text-align:left;border:none}
 <div class="fg"><label>Spouse H.R.A. % up to 2019</label><input type="number" id="jhR1" value="15"></div>
 <div class="fg"><label>Spouse H.R.A. % from 2020</label><input type="number" id="jhR3" value="12"></div>
 <div class="fg"><label>Already deposited (Rs.)</label><input type="number" id="jhPaid" value="0"></div>
-<div class="fg wide"><label>Spouse pay changes, one per line: MM.YYYY, own basic, spouse basic, own HRA, spouse HRA. Leave own basic and own HRA blank to take them from the pay tables.</label>
-<textarea id="jhText" rows="7" placeholder="11.1998, , 5250, , 788"></textarea></div>
+<div class="fg"><label>Spouse H.R.A. method</label><select id="jhMode"><option value="same">Same rate as employee</option><option value="rate">Spouse rate % (below)</option><option value="fixed">Fixed amount</option></select></div>
+<div class="fg"><label>Spouse fixed H.R.A. (Rs.)</label><input type="number" id="jhFixed" value="0"></div>
 </div>
+<input type="hidden" id="jhData">
+<p>Type the spouse's basic pay in the month it starts or changes; later months follow it. Grey figures are automatic. Type over an H.R.A. figure to change it; a spouse H.R.A. change continues until the next spouse entry. Clear a box to restore the automatic figure.</p>
+<details><summary>Paste many lines at once (optional)</summary>
+<textarea id="jhText" rows="5" style="width:100%" placeholder="MM.YYYY, own basic, spouse basic, own HRA, spouse HRA"></textarea>
+<button type="button" class="btn-add" onclick="jhPaste()">Fill table from these lines</button></details>
 <div class="btn-group">
-<button type="button" class="btn-add" onclick="jhCalc()">Calculate</button>
+<button type="button" class="btn-add" onclick="jhCalc()">Show / Refresh Month Table</button>
 <button type="button" class="btn-doc" onclick="jhStatement()">Preview / Print Joint Statement</button>
 <button type="button" class="btn-challan" onclick="jhChallan()">Print T.R. Form No.7 Challan (4 Copies)</button>
 </div>
-<div id="jhSum"></div><div class="table-wrap" id="jhTable"></div>
+<div id="jhSum"></div><div id="jhTable" style="max-height:65vh;overflow:auto"></div>
 </div>
 <script>
 let jhRes = null;
@@ -2394,56 +2402,109 @@ const jhMi = d => d.getFullYear()*12 + d.getMonth();
 const jhMl = i => String(i%12+1).padStart(2,'0') + '.' + Math.floor(i/12);
 const jhEsc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const jhDate = v => v ? new Date(v + 'T00:00:00') : null;
+function jhData() { try { return JSON.parse(val('jhData') || '{}'); } catch (e) { return {}; } }
+function jhSave(d) { document.getElementById('jhData').value = JSON.stringify(d); }
 function jhCalc() {
     jhRes = null;
     const out = document.getElementById('jhSum'), tbl = document.getElementById('jhTable');
-    tbl.innerHTML = '';
-    const fail = t => { out.textContent = t; return null; };
-    const status = val('spouseStatus');
+    const fail = t => { out.textContent = t; tbl.innerHTML = ''; return null; };
     if (val('maritalStatus') !== 'Married') return fail('Set Marital Status to Married in the side panel.');
-    if (['Housewife / Homemaker','Not Employed','Not Applicable'].includes(status)) return fail('Spouse is not employed, so the joint limit does not apply.');
+    if (['Housewife / Homemaker','Not Employed','Not Applicable'].includes(val('spouseStatus'))) return fail('Spouse is not employed, so the joint limit does not apply.');
     const mar = jhDate(val('jhMar')), spDob = jhDate(val('jhSpDob')), own = getDOR();
     if (!mar || !spDob || !own) return fail('Enter the date of marriage and both dates of birth.');
     const sp = new Date(spDob.getFullYear() + (num('jhSpAge') || 60), spDob.getMonth() + (spDob.getDate() === 1 ? 0 : 1), 0);
-    const lines = [];
-    for (const t of val('jhText').split('\n').filter(x => x.trim())) {
-        const a = t.split(/[,\t]/).map(x => x.trim()), m = a[0].match(/^(\d{1,2})[.\/-](\d{4})$/);
-        if (!m || +m[1] < 1 || +m[1] > 12 || [1,2,3,4].some(i => a[i] && isNaN(a[i]))) return fail('Check this line: ' + t);
-        lines.push({ i: +m[2]*12 + +m[1] - 1, a });
-    }
-    lines.sort((x, y) => x.i - y.i);
     const start = Math.max(jhMi(mar), ...['doj','spouseServiceSince'].map(k => jhDate(val(k)) ? jhMi(jhDate(val(k))) : 0));
     const upto = val('jhUpto').split('-');
     const end = Math.min(jhMi(own), jhMi(sp), upto[1] ? +upto[0]*12 + +upto[1] - 1 : jhMi(new Date()));
-    if (!lines.length || lines[0].i > start) return fail('Enter a spouse pay line for ' + jhMl(start) + ' or earlier.');
+    if (end < start) return fail('No joint period: check the dates.');
     if (!window.pfTimeline19 || !window.pfTimeline19.length) processFixationTimeline();
-    const rows = []; let k = 0, ob = '', s = 0, oh = '', sh = '', total = 0;
+    const d = jhData(), rows = [], missing = [], set = v => v !== undefined && v !== '';
+    let sb = 0, keepSh = '', total = 0;
     for (let i = start; i <= end; i++) {
-        while (k < lines.length && lines[k].i <= i) {
-            const a = lines[k++].a;
-            ob = a[1] || ''; if (a[2]) s = +a[2]; oh = a[3] || ''; sh = a[4] || '';
-        }
-        const y = Math.floor(i/12), m = i%12 + 1;
+        const y = Math.floor(i/12), m = i%12 + 1, e = d[i] || {};
         const cap = num(i >= 2020*12 ? 'jhC3' : i >= 2009*12+3 ? 'jhC2' : 'jhC1'), max = y >= 2009 ? cap : 1e9;
-        const snap = ob === '' ? getOdSnapshot(new Date(y, m-1, 1)) : null;
-        const b = ob !== '' ? +ob : snap ? snap.payBand + snap.gradePay : 0;
-        if (!b && oh === '') return fail('No own basic pay found for ' + jhMl(i) + '. Add it in a pay line.');
-        const h = oh !== '' ? +oh : Math.min(calculateHraAmount(b, y, m, defaultHraRateForMonth(y, m, num('hraRate')), 'auto', 0), max);
-        const g = sh !== '' ? +sh : Math.min(Math.round(s * num(y >= 2020 ? 'jhR3' : 'jhR1') / 100), max);
+        const rate = defaultHraRateForMonth(y, m, num('hraRate'));
+        const snap = getOdSnapshot(new Date(y, m-1, 1));
+        const autoB = snap ? snap.payBand + snap.gradePay : 0;
+        const b = set(e.ob) ? +e.ob : autoB;
+        const autoH = Math.min(calculateHraAmount(b, y, m, rate, 'auto', 0), max);
+        const h = set(e.oh) ? +e.oh : autoH;
+        if (set(e.sb)) { sb = +e.sb; keepSh = ''; }
+        if (set(e.sh)) keepSh = +e.sh;
+        const mode = val('jhMode');
+        const autoG = mode === 'fixed' ? num('jhFixed') : Math.min(Math.round(sb * (mode === 'rate' ? num(y >= 2020 ? 'jhR3' : 'jhR1') : rate) / 100), max);
+        const g = keepSh === '' ? autoG : keepSh;
         const x = Math.max(0, h + g - cap);
-        total += x; rows.push([jhMl(i), b, h, s, g, h+g, cap, x]);
+        if ((!b && !set(e.oh)) || (mode !== 'fixed' && !sb && keepSh === '')) missing.push(jhMl(i));
+        total += x;
+        rows.push({ i, e, autoB, autoH, sb, g, vals: [jhMl(i), b, h, sb, g, h+g, cap, x] });
     }
-    if (!rows.length) return fail('No joint period: check the dates.');
     const gross = Math.ceil(total/10)*10, due = Math.max(0, gross - num('jhPaid'));
-    jhRes = { rows, total, gross, due, own, sp, period: rows[0][0] + ' to ' + rows[rows.length-1][0] };
-    out.innerHTML = `Joint period ${jhRes.period} (${rows.length} months)<br>Retirement: employee ${formatDate(own)}, spouse ${formatDate(sp)}<br>Excess Rs. ${ckInr(total)}, rounded Rs. ${ckInr(gross)}. To deposit: Rs. ${ckInr(due)}`;
-    tbl.innerHTML = jhRows();
+    jhRes = { rows: rows.map(r => r.vals), total, gross, due, own, sp, missing, period: jhMl(start) + ' to ' + jhMl(end) };
+    jhPaint(rows);
+    out.innerHTML = `Joint period ${jhRes.period} (${rows.length} months)<br>Retirement: employee ${formatDate(own)}, spouse ${formatDate(sp)}<br>Excess Rs. ${ckInr(total)}, rounded Rs. ${ckInr(gross)}. To deposit: Rs. ${ckInr(due)}` +
+        (missing.length ? `<br><span style="color:#b91c1c">Pay missing in ${missing.length} month(s), from ${missing[0]}. The total is incomplete.</span>` : '');
     return jhRes;
 }
-function jhRows() {
-    return '<table class="jh-t" style="border-collapse:collapse;width:100%"><thead><tr>' + ['Month','Own Basic','Own HRA','Spouse Basic','Spouse HRA','Total HRA','Limit','Excess'].map(h => `<th style="border:1px solid #000">${h}</th>`).join('') + '</tr></thead><tbody>' +
-        jhRes.rows.map(r => `<tr class="${r[7] ? 'x' : ''}">${r.map(c => `<td style="border:1px solid #000;text-align:right;padding:1px 4px">${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+// Build the grid once per period, then only update it, so typing position is not lost
+function jhPaint(rows) {
+    const tbl = document.getElementById('jhTable'), key = rows[0].i + '-' + rows.length;
+    if (tbl.dataset.key !== key || !tbl.firstChild) {
+        tbl.dataset.key = key;
+        tbl.innerHTML = '<table class="jh-t"><thead><tr>' + ['Month','Own Basic','Own HRA','Spouse Basic','Spouse HRA','Total HRA','Limit','Excess'].map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>' +
+            rows.map(r => `<tr><td>${jhMl(r.i)}</td>${['ob','oh','sb','sh'].map(f => `<td><input type="number" min="0" data-i="${r.i}" data-f="${f}"></td>`).join('')}<td></td><td></td><td></td></tr>`).join('') + '</tbody></table>';
+    }
+    const trs = tbl.querySelectorAll('tbody tr');
+    rows.forEach((r, n) => {
+        const c = trs[n].cells, auto = [r.autoB, r.autoH, r.sb, r.g];
+        ['ob','oh','sb','sh'].forEach((f, k) => {
+            const el = c[k+1].firstChild;
+            el.value = r.e[f] === undefined ? '' : r.e[f];
+            el.placeholder = auto[k];
+        });
+        [5,6,7].forEach(k => c[k].textContent = r.vals[k]);
+        trs[n].className = r.vals[7] ? 'x' : '';
+    });
 }
+function jhPaste() {
+    const lines = [];
+    for (const t of val('jhText').split('\n').filter(x => x.trim())) {
+        const a = t.split(/[,\t]/).map(x => x.trim()), m = a[0].match(/^(\d{1,2})[.\/-](\d{4})$/);
+        if (!m || +m[1] < 1 || +m[1] > 12 || [1,2,3,4].some(i => a[i] && isNaN(a[i]))) { alert('Check this line: ' + t); return; }
+        lines.push({ i: +m[2]*12 + +m[1] - 1, a });
+    }
+    if (!lines.length) return;
+    lines.sort((x, y) => x.i - y.i);
+    const d = {}, now = jhMi(new Date());
+    lines.forEach((l, n) => {
+        const next = n+1 < lines.length ? lines[n+1].i : now + 1;
+        for (let i = l.i; i < next; i++) {
+            const e = {};
+            if (l.a[1]) e.ob = l.a[1];
+            if (l.a[3]) e.oh = l.a[3];
+            if (i === l.i) { if (l.a[2]) e.sb = l.a[2]; if (l.a[4]) e.sh = l.a[4]; }
+            if (Object.keys(e).length) d[i] = e;
+        }
+    });
+    jhSave(d); jhCalc();
+}
+function jhRows() {
+    return '<table style="border-collapse:collapse;width:100%"><thead><tr>' + ['Month','Own Basic','Own HRA','Spouse Basic','Spouse HRA','Total HRA','Limit','Excess'].map(h => `<th style="border:1px solid #000">${h}</th>`).join('') + '</tr></thead><tbody>' +
+        jhRes.rows.map(r => `<tr>${r.map(c => `<td style="border:1px solid #000;text-align:right;padding:1px 4px">${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+}
+function jhReady() {
+    if (!jhCalc()) return false;
+    if (jhRes.missing.length) { alert('Enter the missing pay from ' + jhRes.missing[0] + ' first.'); return false; }
+    return true;
+}
+document.getElementById('tabJointHra').addEventListener('change', ev => {
+    const el = ev.target;
+    if (el.dataset.f) {
+        const d = jhData(), e = d[el.dataset.i] || {};
+        if (el.value === '') delete e[el.dataset.f]; else e[el.dataset.f] = el.value;
+        d[el.dataset.i] = e; jhSave(d); jhCalc();
+    } else if (el.id !== 'jhText' && document.getElementById('jhTable').firstChild) jhCalc();
+});
 function jhShow(html) {
     setPrintOrientation('portrait');
     window.__lastDocType = null;
@@ -2452,7 +2513,7 @@ function jhShow(html) {
     document.getElementById('modalOverlay').classList.add('active');
 }
 function jhStatement() {
-    if (!jhCalc()) return;
+    if (!jhReady()) return;
     const r = jhRes;
     jhShow(`<div style="background:#fff;color:#000;font:10pt 'Times New Roman',serif;padding:8mm">
 <h3 style="text-align:center">JOINT STATEMENT OF HOUSE RENT ALLOWANCE</h3>
@@ -2462,7 +2523,7 @@ ${jhRows()}
 <div style="display:flex;justify-content:space-between;margin-top:18mm"><span>Signature of employee</span><span>Signature of spouse</span><span>Head of Institution</span></div></div>`);
 }
 function jhChallan() {
-    if (!jhCalc()) return;
+    if (!jhReady()) return;
     if (!jhRes.due) { alert('No excess to deposit.'); return; }
     syncSharedFields();
     const keep = window._odSums;
@@ -2479,7 +2540,8 @@ document.addEventListener('DOMContentLoaded', () => {
 const jhApply = applyFormFields;
 applyFormFields = function (data) {
     if (data) {
-        document.querySelectorAll('#tabJointHra input, #tabJointHra textarea').forEach(el => el.value = el.defaultValue);
+        document.getElementById('jhMode').value = 'same';
+        document.querySelectorAll('#tabJointHra input:not([data-f]), #tabJointHra textarea').forEach(el => el.value = el.defaultValue);
         document.getElementById('jhSum').textContent = ''; document.getElementById('jhTable').innerHTML = ''; jhRes = null;
     }
     jhApply(data);
