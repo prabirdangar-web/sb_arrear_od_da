@@ -890,6 +890,7 @@ table.fxf-emol table td{text-align:left;border:none}
       <button class="tab-btn ref-tab" onclick="switchTab('tabOverdrawn')" data-tab="tabOverdrawn" title="Over Drawn Salary &amp; T.R. Form No.7 Refund">2. Over Drawn, T.R. 7 &amp; Application Set</button>
       <button class="tab-btn ref-tab" onclick="switchTab('tabDaCase')" data-tab="tabDaCase" style="background:#7c3aed; color:#fff;" title="DA Case (Auto Arrear Calculation)">3. DA Case</button>
       <button class="tab-btn ss-tab" onclick="switchTab('tabSwasthya')" data-tab="tabSwasthya" title="Swasthya Sathi / WBHS &mdash; M.A. over-drawal, T.R. Form 7, card surrender &amp; application set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v6M9 11h6"/></svg><span>4. Swasthya Sathi (WBHS)</span></button>
+        <button class="tab-btn ref-tab" onclick="switchTab('tabJointHra')" data-tab="tabJointHra" style="background:#0d9488; color:#fff;">5. Joint H.R.A.</button>
     </div>
   </div>
   <!-- TOP ACTION / SAVED STAFF TOOLBAR (compact icons; hover for full description) -->
@@ -2353,6 +2354,138 @@ table.fxf-emol table td{text-align:left;border:none}
         <button class="btn-excel" onclick="exportDaCaseExcel()">Export to Excel (Annexure + Calculation Sheet)</button>
     </div>
 
+</div>
+
+<!-- ==================== TAB 4: JOINT HRA ==================== -->
+<div id="tabJointHra" class="tab-content">
+<style>
+#tabJointHra .jh-t{border-collapse:collapse;width:100%;font-size:.8rem;background:#fff;color:#000}
+#tabJointHra .jh-t td,#tabJointHra .jh-t th{border:1px solid #94a3b8;padding:3px 6px;text-align:right}
+#tabJointHra .jh-t tr.x td{background:#fee2e2}
+#jhSum{font-size:1.05rem;font-weight:700;margin:12px 0}
+</style>
+<h3>Joint H.R.A. Dashboard (Husband &amp; Wife)</h3>
+<div class="panel">
+<p>Staff name, date of birth, joining date, spouse details and your own pay come from the main form and pay tables. Challan bank and account details come from Tab 2.</p>
+<div class="grid">
+<div class="fg"><label>Date of Marriage</label><input type="date" id="jhMar"></div>
+<div class="fg"><label>Spouse Date of Birth</label><input type="date" id="jhSpDob"></div>
+<div class="fg"><label>Spouse Retirement Age</label><input type="number" id="jhSpAge" value="60"></div>
+<div class="fg"><label>Calculate up to (blank = auto)</label><input type="month" id="jhUpto"></div>
+<div class="fg"><label>Joint limit up to 03.2009</label><input type="number" id="jhC1" value="2000"></div>
+<div class="fg"><label>Joint limit 04.2009 to 12.2019</label><input type="number" id="jhC2" value="6000"></div>
+<div class="fg"><label>Joint limit from 01.2020</label><input type="number" id="jhC3" value="12000"></div>
+<div class="fg"><label>Spouse H.R.A. % up to 2019</label><input type="number" id="jhR1" value="15"></div>
+<div class="fg"><label>Spouse H.R.A. % from 2020</label><input type="number" id="jhR3" value="12"></div>
+<div class="fg"><label>Already deposited (Rs.)</label><input type="number" id="jhPaid" value="0"></div>
+<div class="fg wide"><label>Spouse pay changes, one per line: MM.YYYY, own basic, spouse basic, own HRA, spouse HRA. Leave own basic and own HRA blank to take them from the pay tables.</label>
+<textarea id="jhText" rows="7" placeholder="11.1998, , 5250, , 788"></textarea></div>
+</div>
+<div class="btn-group">
+<button type="button" class="btn-add" onclick="jhCalc()">Calculate</button>
+<button type="button" class="btn-doc" onclick="jhStatement()">Preview / Print Joint Statement</button>
+<button type="button" class="btn-challan" onclick="jhChallan()">Print T.R. Form No.7 Challan (4 Copies)</button>
+</div>
+<div id="jhSum"></div><div class="table-wrap" id="jhTable"></div>
+</div>
+<script>
+let jhRes = null;
+const jhMi = d => d.getFullYear()*12 + d.getMonth();
+const jhMl = i => String(i%12+1).padStart(2,'0') + '.' + Math.floor(i/12);
+const jhEsc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const jhDate = v => v ? new Date(v + 'T00:00:00') : null;
+function jhCalc() {
+    jhRes = null;
+    const out = document.getElementById('jhSum'), tbl = document.getElementById('jhTable');
+    tbl.innerHTML = '';
+    const fail = t => { out.textContent = t; return null; };
+    const status = val('spouseStatus');
+    if (val('maritalStatus') !== 'Married') return fail('Set Marital Status to Married in the side panel.');
+    if (['Housewife / Homemaker','Not Employed','Not Applicable'].includes(status)) return fail('Spouse is not employed, so the joint limit does not apply.');
+    const mar = jhDate(val('jhMar')), spDob = jhDate(val('jhSpDob')), own = getDOR();
+    if (!mar || !spDob || !own) return fail('Enter the date of marriage and both dates of birth.');
+    const sp = new Date(spDob.getFullYear() + (num('jhSpAge') || 60), spDob.getMonth() + (spDob.getDate() === 1 ? 0 : 1), 0);
+    const lines = [];
+    for (const t of val('jhText').split('\n').filter(x => x.trim())) {
+        const a = t.split(/[,\t]/).map(x => x.trim()), m = a[0].match(/^(\d{1,2})[.\/-](\d{4})$/);
+        if (!m || +m[1] < 1 || +m[1] > 12 || [1,2,3,4].some(i => a[i] && isNaN(a[i]))) return fail('Check this line: ' + t);
+        lines.push({ i: +m[2]*12 + +m[1] - 1, a });
+    }
+    lines.sort((x, y) => x.i - y.i);
+    const start = Math.max(jhMi(mar), ...['doj','spouseServiceSince'].map(k => jhDate(val(k)) ? jhMi(jhDate(val(k))) : 0));
+    const upto = val('jhUpto').split('-');
+    const end = Math.min(jhMi(own), jhMi(sp), upto[1] ? +upto[0]*12 + +upto[1] - 1 : jhMi(new Date()));
+    if (!lines.length || lines[0].i > start) return fail('Enter a spouse pay line for ' + jhMl(start) + ' or earlier.');
+    if (!window.pfTimeline19 || !window.pfTimeline19.length) processFixationTimeline();
+    const rows = []; let k = 0, ob = '', s = 0, oh = '', sh = '', total = 0;
+    for (let i = start; i <= end; i++) {
+        while (k < lines.length && lines[k].i <= i) {
+            const a = lines[k++].a;
+            ob = a[1] || ''; if (a[2]) s = +a[2]; oh = a[3] || ''; sh = a[4] || '';
+        }
+        const y = Math.floor(i/12), m = i%12 + 1;
+        const cap = num(i >= 2020*12 ? 'jhC3' : i >= 2009*12+3 ? 'jhC2' : 'jhC1'), max = y >= 2009 ? cap : 1e9;
+        const snap = ob === '' ? getOdSnapshot(new Date(y, m-1, 1)) : null;
+        const b = ob !== '' ? +ob : snap ? snap.payBand + snap.gradePay : 0;
+        if (!b && oh === '') return fail('No own basic pay found for ' + jhMl(i) + '. Add it in a pay line.');
+        const h = oh !== '' ? +oh : Math.min(calculateHraAmount(b, y, m, defaultHraRateForMonth(y, m, num('hraRate')), 'auto', 0), max);
+        const g = sh !== '' ? +sh : Math.min(Math.round(s * num(y >= 2020 ? 'jhR3' : 'jhR1') / 100), max);
+        const x = Math.max(0, h + g - cap);
+        total += x; rows.push([jhMl(i), b, h, s, g, h+g, cap, x]);
+    }
+    if (!rows.length) return fail('No joint period: check the dates.');
+    const gross = Math.ceil(total/10)*10, due = Math.max(0, gross - num('jhPaid'));
+    jhRes = { rows, total, gross, due, own, sp, period: rows[0][0] + ' to ' + rows[rows.length-1][0] };
+    out.innerHTML = `Joint period ${jhRes.period} (${rows.length} months)<br>Retirement: employee ${formatDate(own)}, spouse ${formatDate(sp)}<br>Excess Rs. ${ckInr(total)}, rounded Rs. ${ckInr(gross)}. To deposit: Rs. ${ckInr(due)}`;
+    tbl.innerHTML = jhRows();
+    return jhRes;
+}
+function jhRows() {
+    return '<table class="jh-t" style="border-collapse:collapse;width:100%"><thead><tr>' + ['Month','Own Basic','Own HRA','Spouse Basic','Spouse HRA','Total HRA','Limit','Excess'].map(h => `<th style="border:1px solid #000">${h}</th>`).join('') + '</tr></thead><tbody>' +
+        jhRes.rows.map(r => `<tr class="${r[7] ? 'x' : ''}">${r.map(c => `<td style="border:1px solid #000;text-align:right;padding:1px 4px">${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+}
+function jhShow(html) {
+    setPrintOrientation('portrait');
+    window.__lastDocType = null;
+    document.getElementById('printArea').innerHTML = html;
+    ckMakeEditable();
+    document.getElementById('modalOverlay').classList.add('active');
+}
+function jhStatement() {
+    if (!jhCalc()) return;
+    const r = jhRes;
+    jhShow(`<div style="background:#fff;color:#000;font:10pt 'Times New Roman',serif;padding:8mm">
+<h3 style="text-align:center">JOINT STATEMENT OF HOUSE RENT ALLOWANCE</h3>
+<p><b>Employee:</b> ${jhEsc(val('staffName'))}, ${jhEsc(val('designation'))}, ${jhEsc(val('schoolName'))}<br><b>Spouse:</b> ${jhEsc(val('spouseName'))}, ${jhEsc(val('spouseDesignation'))}, ${jhEsc(val('spouseOffice'))}<br><b>Date of marriage:</b> ${formatDate(jhDate(val('jhMar')))} &nbsp; <b>Period:</b> ${r.period}<br><b>Date of retirement:</b> employee ${formatDate(r.own)}, spouse ${formatDate(r.sp)}</p>
+${jhRows()}
+<p><b>Total excess Rs. ${ckInr(r.total)}; rounded Rs. ${ckInr(r.gross)}; already deposited Rs. ${ckInr(num('jhPaid'))}; to deposit Rs. ${ckInr(r.due)}.</b></p>
+<div style="display:flex;justify-content:space-between;margin-top:18mm"><span>Signature of employee</span><span>Signature of spouse</span><span>Head of Institution</span></div></div>`);
+}
+function jhChallan() {
+    if (!jhCalc()) return;
+    if (!jhRes.due) { alert('No excess to deposit.'); return; }
+    syncSharedFields();
+    const keep = window._odSums;
+    window._odSums = { overDrawn: jhRes.due };
+    const text = `Refund of excess H.R.A. drawn jointly beyond the limit by ${jhEsc(val('staffName'))}, ${jhEsc(val('designation'))}, ${jhEsc(val('schoolName'))}${val('spouseName') ? ' and spouse ' + jhEsc(val('spouseName')) : ''} for ${jhRes.period}`;
+    const holder = document.createElement('div');
+    holder.innerHTML = ['ORIGINAL','DUPLICATE','TRIPLICATE','QUADRUPLICATE'].map(buildChallanPage).join('');
+    window._odSums = keep;
+    holder.querySelectorAll('.chl-val').forEach(el => { if (el.textContent.startsWith('Over drawn amount Refund by')) el.innerHTML = text; });
+    jhShow(holder.innerHTML);
+}
+// Clear spouse-specific entries before another staff record is loaded
+document.addEventListener('DOMContentLoaded', () => {
+const jhApply = applyFormFields;
+applyFormFields = function (data) {
+    if (data) {
+        document.querySelectorAll('#tabJointHra input, #tabJointHra textarea').forEach(el => el.value = el.defaultValue);
+        document.getElementById('jhSum').textContent = ''; document.getElementById('jhTable').innerHTML = ''; jhRes = null;
+    }
+    jhApply(data);
+};
+});
+</script>
 </div>
 
 </div><!-- /container -->
