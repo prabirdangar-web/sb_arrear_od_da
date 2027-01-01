@@ -9739,7 +9739,9 @@ function docComparativePay() {
     const inBenMonth = e => claim && e.r.date.getFullYear() === claim.y && e.r.date.getMonth() + 1 === claim.m;
     if (claim && !events.some(e => inBenMonth(e) && /YEARS/i.test(e.r.label || ''))) {
         const prev = events.filter(e => e.r.date <= ben).pop() || events[0];
-        events.push({ reg: prev.reg, r: Object.assign({}, prev.r, { date: ben, label: (val('yearsCompleted') || '18') + ' YEARS', basicDisplay: ckInr(claim.admBasic) }) });
+        // full revised basic = the month after the benefit month (the benefit month itself is a day-weighted average)
+        const full = window.pfTimeline19 && window.pfTimeline19.length ? monthWeightedBasicFromTimeline(claim.m === 12 ? claim.y + 1 : claim.y, claim.m % 12 + 1, num('prevBasic')) : (num('currBasic') || claim.admBasic);
+        events.push({ reg: prev.reg, r: Object.assign({}, prev.r, { date: ben, label: (val('yearsCompleted') || '18') + ' YEARS', basicDisplay: ckInr(full) }) });
     }
     events.sort((a, b) => a.r.date - b.r.date);
     if (failed || !events.length) return `<div style="padding:30px;font:16px sans-serif;">No pay rows found. Check the date of joining and the pay fixation inputs first.</div>`;
@@ -9750,7 +9752,7 @@ function docComparativePay() {
         const to = next ? new Date(next.r.date.getFullYear(), next.r.date.getMonth(), next.r.date.getDate() - 1) : today;
         const benefitRow = inBenMonth({ r }) && /YEARS/i.test(r.label || '');
         const drawn = benefitRow ? ckInr(claim.drBasic) : r.basicDisplay;
-        const admissible = benefitRow ? ckInr(claim.admBasic) : r.basicDisplay;
+        const admissible = r.basicDisplay;
         const head = psfRemarks(r, false);
         return `<tr><td style="${td}text-align:center;">${formatDate(r.date)}</td><td style="${td}text-align:center;">${formatDate(to)}</td><td style="${td}text-align:left;">${psfEsc(psfScale(r, reg))}</td><td style="${td}text-align:right;">${psfEsc(drawn)}</td><td style="${td}text-align:right;">${psfEsc(admissible)}</td><td style="${td}text-align:left;">${head}</td></tr>`;
     }).join('');
