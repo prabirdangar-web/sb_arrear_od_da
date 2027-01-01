@@ -1651,6 +1651,7 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="doc-card"><b>Non-Drawal Certificate</b><button class="btn-doc" onclick="showDoc('nondrawl')">Preview / Print</button></div>
             <div class="doc-card"><b>Spouse Certificate</b><button class="btn-doc" onclick="showDoc('spouse')">Preview / Print</button></div>
             <div class="doc-card"><b>Joint Spouse HRA Statement</b><button class="btn-doc" onclick="showDoc('jthra')">Preview / Print</button></div>
+            <div class="doc-card"><b>Comparative Pay Structure</b><button class="btn-doc" onclick="showDoc('comppay')">Preview / Print</button></div>
             <div class="doc-card"><b>HRA &amp; Spouse Declaration</b><button class="btn-doc" onclick="showDoc('decl')">Preview / Print</button></div>
             <div class="doc-card"><b>CAS Date Correction &amp; Overdrawn Statement</b><button class="btn-doc" style="background:#7c3aed;" onclick="showDoc('correction')">Preview / Print</button></div>
         </div>
@@ -9717,6 +9718,46 @@ function ckJointVerdict(sname, status) {
         : `${base} The joint House Rent Allowance of both does not exceed the ceiling of Rs. 12,000/- per month.`;
 }
 
+function docComparativePay() {
+    const gross = ckGross();   // builds the month-wise table if not yet built
+    const rows = typeof arrearRows !== 'undefined' ? arrearRows : [];
+    const groups = [];
+    rows.forEach(r => {
+        const c = computeRow(r), ma = [r.drMA || 0, r.admMA || 0];
+        const drDA = c.drGross - r.drBasic - c.drHRA - ma[0] - (r.drIR || 0) - (r.drAA || 0);
+        const admDA = c.admGross - r.admBasic - c.admHRA - ma[1] - (r.admIR || 0) - (r.admAA || 0);
+        const old = [r.drBasic, drDA, c.drHRA, ma[0], (r.drIR || 0) + (r.drAA || 0), c.drGross];
+        const neu = [r.admBasic, admDA, c.admHRA, ma[1], (r.admIR || 0) + (r.admAA || 0), c.admGross];
+        const key = JSON.stringify([old, neu]), m = monthLabelShort(r.y + '-' + String(r.m).padStart(2, '0'));
+        const last = groups[groups.length - 1];
+        if (last && last.key === key) { last.to = m; last.n++; } else groups.push({ key, old, neu, from: m, to: m, n: 1 });
+    });
+    const td = 'border:1px solid #000;padding:3px 4px;font-size:9pt;line-height:1.2;text-align:right;vertical-align:middle;';
+    const cells = (a, tag = 'td') => a.map(x => `<${tag} style="${td}">${ckInr(x)}</${tag}>`).join('');
+    const body = groups.map(g => {
+        const diff = g.neu.map((x, i) => x - g.old[i]);
+        return `<tr><td rowspan="3" style="${td}text-align:center;">${g.from}${g.n > 1 ? ' to ' + g.to : ''}<br>(${g.n} month${g.n > 1 ? 's' : ''})</td>
+            <td style="${td}text-align:left;">Pre-revised (drawn)</td>${cells(g.old)}<td rowspan="3" style="${td}font-weight:bold;">${ckInr(diff[5] * g.n)}</td></tr>
+            <tr><td style="${td}text-align:left;">Revised (admissible)</td>${cells(g.neu)}</tr>
+            <tr style="font-weight:bold;"><td style="${td}text-align:left;">Difference per month</td>${cells(diff)}</tr>`;
+    }).join('');
+    return `
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.95rem;line-height:1.4;padding:8px;">
+        ${padlhHtml()}
+        <div style="text-align:center;font-weight:bold;text-decoration:underline;margin:10px 0 6px;">COMPARATIVE PAY STRUCTURE</div>
+        <div>Name : <b>${excelProperCase(val('staffName'))}</b>, ${val('designation')}</div>
+        <div>Period of claim : ${ckClaimPeriod()}</div>
+        <div style="margin-bottom:8px;">Cause of arrear : ${getArrearTitle()}</div>
+        <table style="width:100%;border-collapse:collapse;">
+            <tr>${['Period', 'Pay structure', 'Basic', 'DA', 'HRA', 'MA', 'Other', 'Gross', 'Total arrear'].map(h => `<th style="${td}text-align:center;">${h}</th>`).join('')}</tr>
+            ${body}
+            <tr style="font-weight:bold;"><td colspan="8" style="${td}">Gross arrear claim</td><td style="${td}">${ckInr(gross)}</td></tr>
+        </table>
+        <p>Gross claim : <b>${ckGrossText()}</b></p>
+        <div style="margin-top:18mm;text-align:right;">__________________________<br><b>${ckHoiTitle()}</b><br>${excelProperCase(val('schoolName'))}</div>
+    </div>`;
+}
+
 function docJointHra() {
     if (ckSpouseVariantResolved() === 'hra') return docSpouseCert();
     return `<div style="padding:30px;font:16px sans-serif;">The Joint Spouse HRA Statement does not apply to the present entries. It applies when the claimant is married and the spouse is employed with HRA as part of salary. Check Marital Status, Spouse Status, &ldquo;Spouse draws HRA&rdquo; and the spouse certificate type.</div>`;
@@ -10385,6 +10426,7 @@ function showDoc(type) {
     else if (type === 'admn') content = docAdmn();
     else if (type === 'nondrawl') content = docNonDrawal();
     else if (type === 'jthra') content = docJointHra();
+    else if (type === 'comppay') content = docComparativePay();
     else if (type === 'admstatus') content = docAdmStatus();
     else if (type === 'spouse') content = docSpouseCert();
     else if (type === 'decl') content = docDecl();
