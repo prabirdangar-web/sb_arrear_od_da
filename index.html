@@ -9720,42 +9720,34 @@ function ckJointVerdict(sname, status) {
 
 function docComparativePay() {
     ckGross();
-    let failed = false;
-    try { processFixationTimeline(); } catch (e) { failed = true; }
+    // same rows as the "Generated ROPA Fixation Timeline" tables on screen
+    if (!(window.pfTimeline19 || []).length && !(window.pfTimeline09 || []).length) { try { processFixationTimeline(); } catch (e) {} }
     const joinISO = firstJoinISO() || val('doj');
     const today = new Date();
-    const events = [];
-    [['98', window.CAS_ropa98Rows], ['90', window.CAS_ropa90Rows], ['09', window.CAS_ropa09Rows], ['19', window.CAS_ropa19Rows]].forEach(([reg, list]) => (list || []).forEach(r => {
-        if (r && r.date instanceof Date && r.date <= today) events.push({ r, reg });
-    }));
-    const joinMonth = joinISO ? joinISO.slice(0, 7) + '-01' : '';
-    const has19 = events.some(e => e.reg === '19');
-    for (let i = events.length - 1; i >= 0; i--) {
-        const d = events[i].r.date;
-        if ((joinMonth && d < new Date(joinMonth + 'T00:00:00')) || (has19 && events[i].reg !== '19' && d >= new Date(2016, 0, 1))) events.splice(i, 1);
-    }
+    const dayBefore = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+    const groups = [['90', 'ROPA-1990', window.pfTimeline90], ['98', 'ROPA-1998', window.pfTimeline98], ['09', 'ROPA-2009', window.pfTimeline09], ['19', 'ROPA-2019', window.pfTimeline19]]
+        .map(([reg, title, list]) => ({ reg, title, rows: (list || []).filter(r => r && r.date instanceof Date && r.date <= today).slice() }))
+        .filter(g => g.rows.length);
+    if (!groups.length) return `<div style="padding:30px;font:16px sans-serif;">No pay rows found. Click &ldquo;Generate Pay Tables&rdquo; first.</div>`;
     const ben = val('benefitDate') ? new Date(val('benefitDate') + 'T00:00:00') : null;
     const claim = ben ? (typeof arrearRows !== 'undefined' ? arrearRows : []).find(a => a.y === ben.getFullYear() && a.m === ben.getMonth() + 1) : null;
-    const inBenMonth = e => claim && e.r.date.getFullYear() === claim.y && e.r.date.getMonth() + 1 === claim.m;
-    if (claim && !events.some(e => inBenMonth(e) && /YEARS/i.test(e.r.label || ''))) {
-        const prev = events.filter(e => e.r.date <= ben).pop() || events[0];
+    const isBenefit = r => claim && r.date.getFullYear() === claim.y && r.date.getMonth() + 1 === claim.m && /YEARS/i.test(r.label || '');
+    const last = groups[groups.length - 1];
+    if (claim && !groups.some(g => g.rows.some(isBenefit))) {
+        const prev = last.rows.filter(r => r.date <= ben).pop() || last.rows[0];
         // full revised basic = the month after the benefit month (the benefit month itself is a day-weighted average)
-        const full = window.pfTimeline19 && window.pfTimeline19.length ? monthWeightedBasicFromTimeline(claim.m === 12 ? claim.y + 1 : claim.y, claim.m % 12 + 1, num('prevBasic')) : (num('currBasic') || claim.admBasic);
-        events.push({ reg: prev.reg, r: Object.assign({}, prev.r, { date: ben, label: (val('yearsCompleted') || '18') + ' YEARS', basicDisplay: ckInr(full) }) });
+        const full = monthWeightedBasicFromTimeline(claim.m === 12 ? claim.y + 1 : claim.y, claim.m % 12 + 1, num('currBasic') || claim.admBasic);
+        last.rows.push(Object.assign({}, prev, { date: ben, dot: null, label: (val('yearsCompleted') || '18') + ' YEARS', basicDisplay: ckInr(full) }));
+        last.rows.sort((a, b) => a.date - b.date);
     }
-    events.sort((a, b) => a.r.date - b.r.date);
-    if (failed || !events.length) return `<div style="padding:30px;font:16px sans-serif;">No pay rows found. Check the date of joining and the pay fixation inputs first.</div>`;
     const td = 'border:1px solid #000;padding:1px 3px;font-size:8.2pt;line-height:1.2;vertical-align:middle;';
-    events.sort((a, b) => a.r.date - b.r.date);
-    const body = events.map(({ r, reg }, i) => {
-        const next = events.slice(i + 1).find(e => e.r.date > r.date);
-        const to = next ? new Date(next.r.date.getFullYear(), next.r.date.getMonth(), next.r.date.getDate() - 1) : today;
-        const benefitRow = inBenMonth({ r }) && /YEARS/i.test(r.label || '');
-        const drawn = benefitRow ? ckInr(claim.drBasic) : r.basicDisplay;
-        const admissible = r.basicDisplay;
-        const head = psfRemarks(r, false);
-        return `<tr><td style="${td}text-align:center;">${formatDate(r.date)}</td><td style="${td}text-align:center;">${formatDate(to)}</td><td style="${td}text-align:left;">${psfEsc(psfScale(r, reg))}</td><td style="${td}text-align:right;">${psfEsc(drawn)}</td><td style="${td}text-align:right;">${psfEsc(admissible)}</td><td style="${td}text-align:left;">${head}</td></tr>`;
-    }).join('');
+    const body = groups.map(g => `<tr><td colspan="6" style="${td}text-align:left;font-weight:bold;">${g.title}</td></tr>` + g.rows.map((r, i) => {
+        const next = g.rows.slice(i + 1).find(x => x.date > r.date);
+        const ends = [r.dot instanceof Date ? r.dot : null, next ? dayBefore(next.date) : null, today].filter(Boolean);
+        const to = new Date(Math.min(...ends));
+        const drawn = isBenefit(r) ? ckInr(claim.drBasic) : r.basicDisplay;
+        return `<tr><td style="${td}text-align:center;">${formatDate(r.date)}</td><td style="${td}text-align:center;">${formatDate(to)}</td><td style="${td}text-align:left;">${psfEsc(psfScale(r, g.reg))}</td><td style="${td}text-align:right;">${psfEsc(drawn)}</td><td style="${td}text-align:right;">${psfEsc(r.basicDisplay)}</td><td style="${td}text-align:left;">${psfRemarks(r, false)}</td></tr>`;
+    }).join('')).join('');
     return `
     <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.93rem;line-height:1.35;padding:8px;">
         ${padlhHtml()}
