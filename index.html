@@ -1014,6 +1014,8 @@ table.fxf-emol table td{text-align:left;border:none}
 
     <div class="side-section">
         <div class="side-section-title">C. Checklist cum Topsheet &mdash; Bankura DI</div>
+        <div class="side-field"><label>Case type (decides the checklist)</label>
+            <select id="ckCaseType" onchange="ckCaseChanged()"><option value="auto" selected>Auto (from Reason for Arrear)</option><option value="18y">18 Years&rsquo; benefit (16 points)</option><option value="late">Late approval of appointment (14 points)</option></select></div>
         <div class="side-field"><label>School Administration</label>
             <select id="ckCommittee"><option value="Administrator" selected>Administrator</option><option value="SMC">School Managing Committee (President)</option><option value="AdHoc">Ad-hoc Committee (Member Secretary)</option></select></div>
         <div class="side-field"><label>Order / Resolution No. (Administrator / Committee)</label><input id="ckOrderNo" type="text" placeholder="e.g. 12/2026"></div>
@@ -1062,6 +1064,8 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="side-check-row"><span>12. Other pay fixations (transferred-in only)</span><select id="ck_12"><option value="Yes">Yes</option><option value="Not Applicable">N.A.</option></select></div>
             <div class="side-check-row"><span>13. Attested photocopies of all approvals</span><select id="ck_13"><option value="Yes">Yes</option><option value="Not Applicable">N.A.</option></select></div>
             <div class="side-check-row"><span>14. System generated pay slip of last month</span><select id="ck_14"><option value="Yes">Yes</option><option value="Not Applicable">N.A.</option></select></div>
+            <div class="side-check-row"><span>15.</span><select id="ck_15"><option value="Yes">Yes</option><option value="Not Applicable">N.A.</option></select></div>
+            <div class="side-check-row"><span>16.</span><select id="ck_16"><option value="Yes">Yes</option><option value="Not Applicable">N.A.</option></select></div>
         </div>
         <div class="side-actions" style="margin-top:6px;"><button type="button" class="btn-main" onclick="ckAutoSet()">Auto-set Yes / N.A.</button></div>
     </div>
@@ -1119,9 +1123,10 @@ table.fxf-emol table td{text-align:left;border:none}
             <div class="fg"><label>Service Completion Date <span style="font-weight:400;font-size:.72rem;white-space:nowrap;"><input type="checkbox" id="autoServiceCompletion" checked style="width:auto;margin:0 3px 0 6px;vertical-align:middle;" onchange="updateAll()">Auto</span></label><input type="date" id="serviceCompletionDate" value="2025-10-03" onchange="onServiceCompletionManual()"><div id="serviceCompletionNote" style="font-size:.72rem;color:#475569;margin-top:3px;line-height:1.3;"></div></div>
             <div class="fg wide"><label>Benefit Description (Used in Subject Lines)</label><input id="benefitDesc" value="18 years' continuous service benefit under ROPA-2019" onchange="updateAll()"></div>
             <div class="fg"><label>Reason for Arrear (Non-Drawal Cert. &amp; Declaration)</label>
-                <select id="arrearReasonType" onchange="updateAll()">
+                <select id="arrearReasonType" onchange="ckCaseChanged()">
                     <option value="cas" selected>Continuous Service Benefit (10/18/20 Yrs) under ROPA-2019</option>
                     <option value="promotion">Promotion</option>
+                    <option value="late">Late approval of appointment (recruitment / transfer)</option>
                     <option value="payfix">Pay Fixation / Pay Revision</option>
                     <option value="macp">MACP / Time Scale Benefit</option>
                     <option value="other">Other (specify below)</option>
@@ -7282,6 +7287,7 @@ function autoFillServiceCompletion() {
 }
 
 function updateAll() {
+    if (typeof CK_READY !== 'undefined' && CK_READY) ckRelabel();
     try { autoFillServiceCompletion(); } catch (e) {}
     const school = val('schoolName');
     const staff = val('staffName');
@@ -9250,11 +9256,12 @@ function getArrearTitle() {
     const type = val('arrearReasonType') || 'cas';
     const years = val('yearsCompleted') || '18';
     switch (type) {
+        case 'late':      return 'late approval of appointment';
         case 'promotion': return `promotion to the post of ${val('designation')}`;
         case 'payfix':    return 'revision / correction of pay fixation';
         case 'macp':      return 'MACP / Time Scale benefit';
         case 'other':     return (val('arrearOtherReason') || 'the reason stated in the application').trim();
-        default:          return `${years} years&#8217; continuous service (Career Advancement) benefit under ROPA-2019`;
+        default:          return `delay in fixation of pay for the ${years} years&#8217; continuous service (Career Advancement) benefit under ROPA-2019`;
     }
 }
 function ckClaimPeriod() { return `${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))}`; }
@@ -9267,7 +9274,8 @@ function ckApprovalText(p) {
     const years = val('yearsCompleted') || '18';
     const memo = val('approvalMemo'), wef = fmtDMY(val('benefitDate')), sm = ckSalaryMonth();
     let base;
-    if (type === 'cas') base = `The Career Advancement benefit under ROPA-2019 for completion of ${years} years of continuous service has been duly approved by the D.I./S(S.E.), Bankura vide Memo No. ${memo}, with fixation allowed w.e.f. ${wef} as per ${p.hisHer} option`;
+    if (type === 'late') base = `The appointment has been approved late by the competent authority vide Memo No. ${memo}, w.e.f. ${wef}`;
+    else if (type === 'cas') base = `The Career Advancement benefit under ROPA-2019 for completion of ${years} years of continuous service has been duly approved by the D.I./S(S.E.), Bankura vide Memo No. ${memo}, with fixation allowed w.e.f. ${wef} as per ${p.hisHer} option`;
     else if (type === 'other') base = `The claim arising out of ${getArrearTitle()} has been duly examined and approved vide Memo No. ${memo}, w.e.f. ${wef}`;
     else base = `The ${getArrearTitle()} has been duly approved vide Memo No. ${memo}, w.e.f. ${wef}`;
     return `${base}. Admissible salary as per the revised pay has been drawn ${sm ? 'from the month of ' + sm : 'subsequently'}, but payment for the period ${ckClaimPeriod()} remains due, as salary up to that period was drawn in the pre-revised pay.`;
@@ -9469,6 +9477,7 @@ function ckReasonBn() {
         case 'promotion': return `${val('designation')} পদে পদোন্নতি`;
         case 'payfix':    return 'বেতন নির্ধারণ সংশোধন / পুনর্নির্ধারণ';
         case 'macp':      return 'MACP / টাইম স্কেল সুবিধা';
+        case 'late':     return 'বিলম্বে নিয়োগ অনুমোদন';
         case 'other':     return (val('arrearOtherReason') || 'আবেদনে উল্লিখিত কারণ').trim();
         default:          return `ROPA-2019 অনুযায়ী ${years} বছর নিরবচ্ছিন্ন চাকুরি পূর্ণ হওয়ায় ক্যারিয়ার অ্যাডভান্সমেন্ট সুবিধা`;
     }
@@ -9605,6 +9614,8 @@ function getArrearReasonPhrase() {
     const years = val('yearsCompleted') || '18';
     const benefit = fmtDMY(val('benefitDate'));
     switch (type) {
+        case 'late':
+            return `late approval of appointment (effective from ${benefit})`;
         case 'promotion':
             return `grant of promotion to the post of ${val('designation')} w.e.f. ${benefit}`;
         case 'payfix':
@@ -9615,7 +9626,7 @@ function getArrearReasonPhrase() {
             return (val('arrearOtherReason') || 'the reason stated in the covering application').trim();
         case 'cas':
         default:
-            return `grant of Career Advancement Benefit for completion of ${years} years of continuous service under ROPA-2019`;
+            return `delay in fixation of pay for the Career Advancement Benefit on completion of ${years} years of continuous service under ROPA-2019`;
     }
 }
 
@@ -9661,13 +9672,13 @@ function docNonDrawal() {
         ${padlhHtml()}
         <div style="display:flex;justify-content:space-between;margin:6px 0 10px;"><div>Memo No. _______________</div><div>Date : _______________</div></div>
         <div>To<br><strong>${val('diOffice')}</strong><br>${val('diAddress')}</div>
-        <div style="margin-top:20px; font-weight:bold;"><u>Sub:- Non-drawal certificate of arrear salary bill for the period ${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))} in favour of ${excelProperCase(val('staffName'))}.</u></div>
+        <div style="margin-top:20px; font-weight:bold;"><u>Sub:- Non-drawal certificate of arrear salary bill for the period ${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))} amounting to ${ckGrossText()} in favour of ${excelProperCase(val('staffName'))} on account of ${getArrearTitle()}.</u></div>
         <div style="margin-top:20px; font-weight:bold;">Certified that</div>
         <p style="text-align:justify; text-indent:30px; margin:15px 0;">
-            ${excelProperCase(val('staffName'))}, ${val('designation')} of this school, has completed ${years} years of continuous and satisfactory service as on ${completion}.
+            ${excelProperCase(val('staffName'))}, ${val('designation')} of this school, ${val('arrearReasonType') === 'late' ? 'is a claimant of arrear salary arising out of late approval of appointment.' : `has completed ${years} years of continuous and satisfactory service as on ${completion}.`}
         </p>
         <p style="text-align:justify; text-indent:30px; margin:15px 0;">
-            The arrear bill amount being submitted for the period from ${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))} has not been claimed or drawn previously for payment in favour of ${excelProperCase(val('staffName'))}, and is payable on account of ${getArrearReasonPhrase()}.
+            The gross arrear bill amount of <b>${ckGrossText()}</b> being submitted for the period from ${fmtDMY(val('arrearFrom'))} TO ${fmtDMY(val('arrearTo'))} has not been claimed or drawn previously for payment in favour of ${excelProperCase(val('staffName'))}, and is payable on account of ${getArrearReasonPhrase()}.
         </p>
         <div style="display:flex; justify-content:space-between; margin-top:25px; font-weight:bold;"><div>With thanks</div><div>Yours faithfully.</div></div>
     </div>`;
@@ -10092,13 +10103,49 @@ function docCorrection() {
 // ===== CHECKLIST CUM TOPSHEET (Bankura DI - arrear salary vetting) =====
 function ckEsc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
+function ckCaseKind() {
+    const c = val('ckCaseType') || 'auto';
+    if (c !== 'auto') return c;
+    return (val('arrearReasonType') || 'cas') === 'cas' ? '18y' : 'late';
+}
+var CK_READY = true;
+var CK_LABELS = {
+    late: ['Forwarding letter of HOI to DI / AI','Applicant’s prayer (original, forwarded by HOI)','Calculation Sheet ×3 & Annexure I ×3','Service Book (updated, with leave account)','Resolution / Administrator’s order sheet','Committee / Administrator validity certificate','Non-Drawal Certificate','Spouse / HRA / Marital-status certificate','Requisition / Acquittance roll: claim period','Requisition / Acquittance roll: regularisation month','ROPA options & fixations (transferred-in)','Other pay fixations (transferred-in)','All approvals','Last month’s pay slip'],
+    '18y': ['Forwarding letter of HOI to DI / AI','Applicant’s prayer (original, forwarded by HOI)','Calculation Sheet ×3 & Annexure I ×3','Fixation of pay for the service benefit','Service Book (updated, with leave account)','Resolution / Administrator’s order sheet','Committee / Administrator validity certificate','Non-Drawal Certificate','Spouse / HRA / Marital-status certificate','Requisition / Acquittance roll: claim period','Admit, marksheet, B.Ed. (Assistant Teachers)','All ROPA options & fixations','Other pay fixations','All approvals','Comparative pay structure','Last month’s pay slip']
+};
+function ckRelabel() {
+    if (!CK_LABELS) return;
+    const list = CK_LABELS[ckCaseKind()];
+    for (let i = 1; i <= 16; i++) {
+        const row = document.getElementById('ck_' + i)?.parentElement;
+        if (!row) continue;
+        row.style.display = i <= list.length ? '' : 'none';
+        if (i <= list.length) row.querySelector('span').textContent = i + '. ' + list[i - 1];
+    }
+}
+function ckCaseChanged() {
+    const r = document.getElementById('reasonLong');
+    if (r && /^The arrears claimed in this bill are due to /i.test(r.value.trim()))
+        r.value = 'The arrears claimed in this bill are due to ' + getArrearReasonPhrase() + '.';
+    ckAutoSet();
+    updateAll();
+}
+window.addEventListener('load', ckAutoSet);
+
 function ckApplyTransfer() {
+    if (ckCaseKind() === '18y') return;
     const t = val('ckTransferIn') === 'Yes' ? 'Yes' : 'Not Applicable';
     ['ck_11','ck_12'].forEach(id => { const e = document.getElementById(id); if (e) e.value = t; });
 }
 function ckAutoSet() {
-    for (let i = 1; i <= 14; i++) { const e = document.getElementById('ck_' + i); if (e) e.value = 'Yes'; }
-    ckApplyTransfer();
+    for (let i = 1; i <= 16; i++) { const e = document.getElementById('ck_' + i); if (e) e.value = 'Yes'; }
+    if (ckCaseKind() === '18y') {
+        document.getElementById('ck_11').value = /assistant|ass?tt?\.? *teacher/i.test(val('designation')) ? 'Yes' : 'Not Applicable';
+    } else {
+        ckApplyTransfer();
+        ['ck_15','ck_16'].forEach(id => document.getElementById(id).value = 'Not Applicable');
+    }
+    ckRelabel();
 }
 function ckSpouseVariantResolved() {
     const o = val('ckSpouseVariant');
@@ -10122,7 +10169,7 @@ function docChecklistTopsheet() {
     const addr = ckAddressee();
     const yn = i => (val('ck_' + i) || 'Yes') === 'Yes';
     const M = ok => ok ? '&#9745;' : '&#9744;';          // ☑ / ☐
-    const cell = 'border:1px solid #000;padding:3px 5px;vertical-align:top;';
+    const cell = 'border:1px solid #000;padding:2px 5px;vertical-align:top;' + (full ? '' : 'font-size:8.4pt;line-height:1.2;');
     const chk = i => `<td style="${cell}text-align:center;font-weight:bold;width:46px;">${yn(i) ? '&#10003;' : ''}</td><td style="${cell}text-align:center;font-weight:bold;width:62px;">${yn(i) ? '' : '&#10003;'}</td>`;
     const OR = full ? '<div style="text-align:center;font-weight:bold;">OR</div>' : '';
     const alt = (ok, txt) => full ? `<div style="margin:2px 0 2px 10px;${ok ? 'font-weight:bold;' : 'color:#555;'}">${M(ok)} ${txt}</div>` : (ok ? `<div>${txt.replace(/\s*\[[^\]]*\]\s*$/, '')}</div>` : '');
@@ -10135,7 +10182,10 @@ function docChecklistTopsheet() {
     if (dojv) { const d = new Date(dojv + 'T00:00:00'); if (!isNaN(d)) { const y1 = new Date(d); y1.setFullYear(y1.getFullYear() + 1); under1 = new Date() < y1; } }
 
     const rows = [];
-    const R = (i, body) => rows.push(`<tr style="page-break-inside:avoid;"><td style="${cell}width:22px;text-align:center;">${i}.</td><td style="${cell}">${body}</td>${chk(i)}</tr>`);
+    const y18 = ckCaseKind() === '18y';
+    const yrs = val('yearsCompleted') || '18';
+    const R = (n, body) => { const i = y18 ? ({4:5,5:6,6:7,7:8,8:9,9:0,10:0,13:14,14:16}[n] ?? n) : n; if (i) rows.push(`<tr style="page-break-inside:avoid;"><td style="${cell}width:22px;text-align:center;">${i}.</td><td style="${cell}text-align:left;">${body}</td>${chk(i)}</tr>`); };
+    const X = (i, body) => rows.push(`<tr style="page-break-inside:avoid;"><td style="${cell}width:22px;text-align:center;">${i}.</td><td style="${cell}text-align:left;">${body}</td>${chk(i)}</tr>`);
 
     R(1, !full ? `A FORWARDING LETTER OF THE HEAD OF THE INSTITUTION TO ${addr.short}, CLEARLY MENTIONING THE GROSS CLAIM AMOUNT AND THE PERIOD AND THE REASON OF THE CLAIM` : `A FORWARDING LETTER OF THE HEAD OF THE INSTITUTION TO THE DISTRICT INSPECTOR OF SCHOOLS (SECONDARY EDUCATION), BANKURA [IN CASE OF BANKURA SADAR SUB-DIVISION] / TO THE ASSISTANT INSPECTOR OF SCHOOLS (SECONDARY EDUCATION), BISHNUPUR / KHATRA, BANKURA [IN CASE OF BISHNUPUR AND KHATRA SUB-DIVISION] CLEARLY MENTIONING THE GROSS CLAIM AMOUNT AND THE PERIOD AND THE REASON OF THE CLAIM`
         + note('THE ABOVEMENTIONED FORWARDING LETTER MUST BE WRITTEN BY THE PRESIDENT IN CASE OF SCHOOL MANAGING COMMITTEE; THE MEMBER SECRETARY IN CASE OF AD-HOC COMMITTEE OR THE ADMINISTRATOR, IF THE CLAIMANT HAPPENS TO BE THE HEAD OF THE INSTITUTION')
@@ -10158,8 +10208,11 @@ function docChecklistTopsheet() {
           ].map((t, k) => `<div style="margin:1px 0 1px 10px;font-size:7.8pt;">${'ABCDEFG'[k]}. ${t}</div>`).join(''))
         + flag(claimantHoi ? 'Annexure I signed only by ' + authority : 'Annexure I signed by the Head of the Institution and ' + authority));
 
+    if (y18) X(4, `ATTESTED PHOTOCOPY OF THE FIXATION OF PAY OF ${yrs} YEARS&#8217; CONTINUOUS AND SATISFACTORY SERVICE BENEFIT`);
+
     R(4, `ATTESTED PHOTOCOPY OF UPDATED SERVICE BOOK WITH UPDATED LEAVE ACCOUNT`
         + note('FOR THOSE INCUMBENTS OR CLAIMANTS WHO HAVE NOT ATTAINED OR COMPLETED ONE YEAR OF SERVICE, THEY MUST FURNISH SERVICE BOOK WITHOUT LEAVE ACCOUNT')
+        + (y18 ? note(`THE BENEFIT OF ${yrs} YEARS&#8217; SERVICE MUST BE INSCRIBED ON THE SERVICE BOOK`) + note('IF AN ASSISTANT TEACHER IMPROVED B.ED. QUALIFICATION IN SERVICE, FILL POINT 4(b) ON PAGE 3 OF THE SERVICE BOOK WITH THE LAST DATE OF EXAMINATION / COMPLETION') : '')
         + (under1 ? (full ? flag('Claimant has not completed one year of service &mdash; Service Book WITHOUT leave account') : '<div>(Service Book without leave account &mdash; service less than one year)</div>') : ''));
 
     R(5, alt(committee !== 'Administrator', `ATTESTED PHOTOCOPY OF THE RESOLUTION OF THE SCHOOL MANAGING COMMITTEE OR THE AD-HOC COMMITTEE [IN CASE OF SCHOOL MANAGING COMMITTEE OR AD-HOC COMMITTEE] DULY SIGNED BY THE PRESIDENT OF THE SCHOOL MANAGING COMMITTEE OR THE MEMBER-SECRETARY OF THE AD-HOC COMMITTEE, CLEARLY MENTIONING THE REASON, PERIOD AND GROSS AMOUNT OF THE SALARY ARREAR CLAIM`)
@@ -10196,9 +10249,17 @@ function docChecklistTopsheet() {
         + alt(!reqIsReq, 'ATTESTED PHOTOCOPY OF DULY SIGNED ACQUITTANCE ROLL OF THE ENTIRE STAFF OF THE SCHOOL OF THAT MONTH WHEN THE SALARY OF THE CLAIMANT IS REGULARIZED')
         + note('PLEASE DO NOT ANNEX BOTH THE SALARY REQUISITION AND THE ACQUITTANCE ROLL. ATTACH ONLY EITHER ONE OF THEM.'));
 
+    if (y18) {
+    X(10, (reqIsReq ? 'ATTESTED PHOTOCOPY OF THE SALARY REQUISITION OF THE ENTIRE CLAIM PERIOD DOWNLOADED FROM THE IOSMS PORTAL' : 'ATTESTED PHOTOCOPY OF DULY SIGNED ACQUITTANCE ROLL OF THE ENTIRE CLAIM PERIOD') + note('ATTACH ONLY EITHER THE SALARY REQUISITION OR THE ACQUITTANCE ROLL'));
+    X(11, 'ATTESTED PHOTOCOPIES OF ADMIT(S), MARKSHEET(S) AND CERTIFICATE OF B.ED. ONLY IN CASE OF ASSISTANT TEACHERS' + note('FOR WORK EDUCATION AND PHYSICAL EDUCATION TEACHERS, ATTACH THE PROFESSIONAL QUALIFICATION DOCUMENTS') + note('NO QUALIFICATION DOCUMENTS FOR GROUP C CLERK OR GROUP D'));
+    X(12, 'ATTESTED PHOTOCOPIES OF ALL OPTIONS AND FIXATIONS OF PAY OF DIFFERENT ROPAS');
+    X(13, 'ATTESTED PHOTOCOPIES OF ANY OTHER FIXATIONS OF PAY [E.G. POST GRADUATE SCALE, COMPLETION OF B.ED., H.M. OR A.H.M. ETC.]');
+    } else {
     R(11, 'ATTESTED PHOTOCOPIES OF ALL OPTIONS AND FIXATIONS OF PAY OF DIFFERENT ROPAS [APPLICABLE ONLY FOR THE TRANSFERRED IN EMPLOYEES]');
     R(12, 'ATTESTED PHOTOCOPIES OF ANY OTHER FIXATIONS OF PAY [E.G. FIXATIONS OF PAY DUE TO GRANT OF POST GRADUATE SCALE OF PAY, DUE TO SUCCESSFUL AND SATISFACTORY COMPLETION OF 18 YEARS SERVICE BENEFIT, DUE TO COMPLETION OF B.ED., FIXATIONS OF PAY AS H.M. OR A.H.M. ETC.] [APPLICABLE ONLY FOR THE TRANSFERRED IN EMPLOYEES]');
+    }
     R(13, 'ATTESTED PHOTOCOPIES OF ALL APPROVALS');
+    if (y18) X(15, 'COMPARATIVE PAY STRUCTURE IN SCHOOL LETTERHEAD');
     R(14, 'SYSTEM GENERATED PAY SLIP OF THE LAST MONTH');
 
     const hb = 'border:1px solid #000;padding:3px 5px;vertical-align:top;font-size:8pt;';
@@ -10215,9 +10276,9 @@ function docChecklistTopsheet() {
     </table>`;
 
     return `
-    <div style="font-family:'Times New Roman',Times,serif;color:#000;padding:4px;font-size:${full ? '8.4pt' : '9.2pt'};line-height:${full ? '1.25' : '1.3'};">
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;padding:4px;font-size:${full ? '8.4pt' : y18 ? '8.4pt' : '8.8pt'};line-height:${full ? '1.25' : '1.3'};">
         <div style="text-align:center;font-weight:bold;font-size:12pt;text-decoration:underline;">CHECKLIST CUM TOPSHEET</div>
-        <div style="text-align:center;font-weight:bold;font-size:8.6pt;margin:4px 0 8px 0;">LIST OF DOCUMENTS REQUIRED FOR THE PURPOSE OF VETTING OF ARREAR SALARY CLAIM ARISES DUE TO LATE APPROVAL OF APPOINTMENT EITHER BY WAY OF FRESH RECRUITMENT OR BY TRANSFER IN FAVOUR OF VARIOUS TEACHING OR NON-TEACHING STAFF OF ALL JR. HIGH/HIGH/HIGHER SECONDARY SCHOOLS IN THE DISTRICT OF BANKURA</div>
+        <div style="text-align:center;font-weight:bold;font-size:8.6pt;margin:4px 0 8px 0;">LIST OF DOCUMENTS REQUIRED FOR THE PURPOSE OF VETTING OF ARREAR SALARY CLAIM ARISES ${y18 ? `DUE TO DELAY IN FIXATION OF PAY OF ${yrs} YEARS&#8217; CONTINUOUS AND SATISFACTORY SERVICE BENEFIT` : 'DUE TO LATE APPROVAL OF APPOINTMENT EITHER BY WAY OF FRESH RECRUITMENT OR BY TRANSFER'} IN FAVOUR OF VARIOUS TEACHING OR NON-TEACHING STAFF OF ALL JR. HIGH/HIGH/HIGHER SECONDARY SCHOOLS IN THE DISTRICT OF BANKURA</div>
         ${header}
         <table style="width:100%;border-collapse:collapse;">
             <thead><tr>
@@ -10229,14 +10290,14 @@ function docChecklistTopsheet() {
         </table>
         ${!full ? '' : `<div style="margin-top:8px;page-break-inside:avoid;border:1px solid #000;padding:4px 6px;">
             <div style="font-weight:bold;">SOME IMPORTANT POINTS TO BE REMEMBERED</div>
-            <div>1. PLEASE DO NOT ATTACH ANY KIND OF REGISTRATION CERTIFICATES, ADMITS, MARKSHEETS, CERTIFICATES OF ANY EDUCATIONAL OR PROFESSIONAL QUALIFICATION UNLESS IT IS ASKED FOR</div>
-            <div>2. PLEASE DO NOT ATTACH ANY KIND OF EPIC, PAN OR AADHAAR</div>
+            <div>1. PLEASE DO NOT ATTACH ANY KIND OF REGISTRATION CERTIFICATES, ADMITS, MARKSHEETS, CERTIFICATES OF ANY EDUCATIONAL OR PROFESSIONAL QUALIFICATION ${y18 ? 'EXCEPT THOSE MENTIONED IN THE CHECKLIST' : 'UNLESS IT IS ASKED FOR'}</div>
+            <div>2. PLEASE DO NOT ATTACH ANY KIND OF EPIC, PAN OR AADHAAR${y18 ? ' OR ANY CASTE CERTIFICATES' : ''}</div>
             <div>3. PLEASE DO NOT ATTACH ANY KIND OF BANK ACCOUNT DETAILS, ANY KIND OF BANK MANDATE OR NACH MANDATE FORMS OR CANCELLED CHEQUES</div>
             <div>4. PLEASE DO NOT ATTACH ANY RECOMMENDATION LETTER ISSUED BY THE WEST BENGAL CENTRAL OR REGIONAL SCHOOL SERVICE COMMISSION, ANY APPOINTMENT LETTER ISSUED EITHER BY THE WEST BENGAL BOARD OF SECONDARY EDUCATION OR BY THE SCHOOL AUTHORITY, ANY JOINING LETTER</div>
         </div>`}
-        <div style="margin-top:${full ? 34 : 40}px;text-align:right;page-break-inside:avoid;">
+        <div style="margin-top:${full ? 34 : 12}px;text-align:right;page-break-inside:avoid;">
             <div style="display:inline-block;text-align:center;">
-                <div class="stamp-box" style="width:55mm;margin:0 0 1mm auto;">Seal</div>
+                <div class="stamp-box" style="width:55mm;height:12mm;min-height:0;margin:0 0 1mm auto;">Seal</div>
                 ______________________________________________<br>(Signature of the Head of the Institution with Seal)
             </div>
         </div>
