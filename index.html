@@ -9743,13 +9743,16 @@ function docComparativePay() {
     }
     events.sort((a, b) => a.r.date - b.r.date);
     if (failed || !events.length) return `<div style="padding:30px;font:16px sans-serif;">No pay rows found. Check the date of joining and the pay fixation inputs first.</div>`;
-    const td = 'border:1px solid #000;padding:2px 5px;font-size:9pt;line-height:1.2;vertical-align:middle;';
-    const body = events.map(({ r, reg }) => {
+    const td = 'border:1px solid #000;padding:1px 3px;font-size:8.2pt;line-height:1.2;vertical-align:middle;';
+    events.sort((a, b) => a.r.date - b.r.date);
+    const body = events.map(({ r, reg }, i) => {
+        const next = events.slice(i + 1).find(e => e.r.date > r.date);
+        const to = next ? new Date(next.r.date.getFullYear(), next.r.date.getMonth(), next.r.date.getDate() - 1) : today;
         const benefitRow = inBenMonth({ r }) && /YEARS/i.test(r.label || '');
         const drawn = benefitRow ? ckInr(claim.drBasic) : r.basicDisplay;
         const admissible = benefitRow ? ckInr(claim.admBasic) : r.basicDisplay;
         const head = psfRemarks(r, false);
-        return `<tr><td style="${td}text-align:center;">${formatDate(r.date)}</td><td style="${td}text-align:left;">${psfEsc(psfScale(r, reg))}</td><td style="${td}text-align:right;">${psfEsc(drawn)}</td><td style="${td}text-align:right;">${psfEsc(admissible)}</td><td style="${td}text-align:left;">${head}</td></tr>`;
+        return `<tr><td style="${td}text-align:center;">${formatDate(r.date)}</td><td style="${td}text-align:center;">${formatDate(to)}</td><td style="${td}text-align:left;">${psfEsc(psfScale(r, reg))}</td><td style="${td}text-align:right;">${psfEsc(drawn)}</td><td style="${td}text-align:right;">${psfEsc(admissible)}</td><td style="${td}text-align:left;">${head}</td></tr>`;
     }).join('');
     return `
     <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.93rem;line-height:1.35;padding:8px;">
@@ -9758,10 +9761,10 @@ function docComparativePay() {
         <div>Name : <b>${excelProperCase(val('staffName'))}</b>, ${val('designation')}</div>
         <div style="margin-bottom:6px;">Date of first joining : ${joinISO ? fmtDMY(joinISO) : ''} &nbsp;&nbsp; Period shown : up to ${formatDate(today)}</div>
         <table style="width:100%;border-collapse:collapse;">
-            <thead style="display:table-header-group;"><tr>${['Date', 'Scale / Level', 'Basic pay drawn', 'Basic pay admissible', 'Remarks'].map(h => `<th style="${td}text-align:center;">${h}</th>`).join('')}</tr></thead>
+            <thead style="display:table-header-group;"><tr>${['From', 'To', 'Scale / Level', 'Basic pay drawn', 'Basic pay admissible', 'Remarks'].map(h => `<th style="${td}text-align:center;">${h}</th>`).join('')}</tr></thead>
             <tbody>${body}</tbody>
         </table>
-        <div style="margin-top:14mm;text-align:right;page-break-inside:avoid;">__________________________<br><b>${ckHoiTitle()}</b><br>${excelProperCase(val('schoolName'))}</div>
+        <div style="margin-top:10mm;text-align:right;page-break-inside:avoid;">__________________________<br><b>${ckHoiTitle()}</b><br>${excelProperCase(val('schoolName'))}</div>
     </div>`;
 }
 
