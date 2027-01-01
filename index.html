@@ -1035,6 +1035,8 @@ table.fxf-emol table td{text-align:left;border:none}
             <select id="ckTransferIn" onchange="ckApplyTransfer()"><option value="No" selected>No</option><option value="Yes">Yes</option></select></div>
         <div class="side-field"><label>Salary record attached (items 9 &amp; 10)</label>
             <select id="ckReqType"><option value="req" selected>Salary Requisition (iOSMS)</option><option value="acq">Acquittance Roll</option></select></div>
+        <div class="side-field"><label>Spouse draws HRA as part of salary?</label><select id="ckSpouseHra"><option value="auto" selected>Auto (Yes for Govt. / aided service)</option><option value="Yes">Yes</option><option value="No">No</option></select></div>
+        <div class="side-field"><label>Spouse&rsquo;s monthly HRA (Rs.) <em>(from spouse&rsquo;s pay slip)</em></label><input id="ckSpouseHraAmt" type="number" min="0" placeholder="blank = fill in the printed form"></div>
         <div class="side-field"><label>Spouse / HRA certificate (item 8)</label>
             <select id="ckSpouseVariant"><option value="auto" selected>Auto (from Marital / Spouse status)</option><option value="hra">Joint spouse HRA statement + payslip</option><option value="unemployed">Spouse not employed</option><option value="private">Spouse in private / unorganised sector (no HRA)</option><option value="marital">Marital status (unmarried / married during claim)</option><option value="separated">Legally separated (decree attached)</option></select></div>
         <div class="side-field"><label>Printed topsheet</label><select id="ckShowNotes"><option value="No" selected>Applicable points only (single A4 page)</option><option value="Yes">Full text with all instructions</option></select></div>
@@ -9684,6 +9686,35 @@ function docNonDrawal() {
     </div>`;
 }
 
+function ckJointHraTable() {
+    ckGross();   // builds the month-wise table if not yet built
+    const amt = val('ckSpouseHraAmt') === '' ? null : Number(val('ckSpouseHraAmt'));
+    const td = 'border:1px solid #000;padding:2px 4px;text-align:right;font-size:9pt;line-height:1.25;';
+    const row = (tag, cells) => `<tr>${cells.map((c, i) => `<${tag} style="${td}${i ? '' : 'text-align:left;'}">${c}</${tag}>`).join('')}</tr>`;
+    const sum = [0, 0, 0, 0, 0];
+    const body = (typeof arrearRows !== 'undefined' ? arrearRows : []).map(r => {
+        const c = computeRow(r);
+        const v = [c.admHRA, c.drHRA, c.dueHRA, amt, amt === null ? null : c.admHRA + amt];
+        v.forEach((x, i) => sum[i] += x || 0);
+        return row('td', [monthLabelShort(r.y + '-' + String(r.m).padStart(2, '0')), ...v.map(x => x === null ? '' : ckInr(x))]);
+    }).join('');
+    return `<table style="width:100%;border-collapse:collapse;margin:6px 0;">
+        ${row('th', ['Month', 'Claimant: HRA admissible', 'Claimant: HRA drawn', 'Claimant: arrear HRA', 'Spouse: HRA drawn', 'Joint HRA (admissible + spouse)'])}
+        ${body}
+        ${row('th', ['Total', ...sum.map((x, i) => amt === null && i > 2 ? '' : ckInr(x))])}
+    </table>`;
+}
+
+function ckJointVerdict(sname, status) {
+    const base = `The pay slip / pay certificate / salary statement of ${sname} for the claim period has been examined.`;
+    if (status === 'Private Service' || status === 'Self-Employed' || val('ckSpouseHraAmt') === '') return base;
+    ckGross();
+    const over = (typeof arrearRows !== 'undefined' ? arrearRows : []).some(r => computeRow(r).admHRA + Number(val('ckSpouseHraAmt')) > 12000);
+    return over
+        ? `${base} <b style="color:#b91c1c;">The joint House Rent Allowance exceeds the ceiling of Rs. 12,000/- per month. Restrict the claimant&#8217;s HRA and recalculate before signing.</b>`
+        : `${base} The joint House Rent Allowance of both does not exceed the ceiling of Rs. 12,000/- per month.`;
+}
+
 function docSpouseCert() {
     const p = excelSexWords();
     const s = getSpouseWords();
@@ -9711,7 +9742,7 @@ function docSpouseCert() {
     const heading = { hra:'JOINT SPOUSE HRA STATEMENT', unemployed:'CERTIFICATE REGARDING NON-EMPLOYMENT OF SPOUSE', private:'CERTIFICATE REGARDING EMPLOYMENT OF SPOUSE WITHOUT HRA', marital:'CERTIFICATE REGARDING MARITAL STATUS', separated:'CERTIFICATE REGARDING MARITAL STATUS (LEGAL SEPARATION)' }[sv];
     let status, enclosure;
     if (sv === 'hra') {
-        status = `${Rel} ${sname} is in service ${bits.length ? bits.join(' ') : '(' + (s.spouseStatus || 'service') + ')'}. As per the G.A. Department rules, House Rent Allowance is admissible to only one of the spouses residing together at the same station. The pay slip / pay certificate / salary statement of ${sname} for the entire claim period ${period} has been examined, and it is certified that HRA has not been drawn by both of them concurrently for the same residence at any time during the said period.`;
+        status = `${Rel} ${sname} is in service ${bits.length ? bits.join(' ') : '(' + (s.spouseStatus || 'service') + ')'} and draws House Rent Allowance as a component of salary. The month-wise House Rent Allowance of both for the period ${period} is stated below. ${ckJointVerdict(sname, s.spouseStatus)}`;
         enclosure = `Pay slip / pay certificate of the spouse for the entire claim period ${period}.`;
     } else if (sv === 'unemployed') {
         const noSvc = `any kind of service or employment, whether under the Government of India, any State Government, Government Undertaking, Statutory or Local Body, Government-aided organisation or institution, or any private organisation, at any place or at any time during the claim period ${period}`;
@@ -9740,7 +9771,7 @@ function docSpouseCert() {
     const hraSum = (typeof calcResult !== 'undefined' && calcResult) ? Math.round(calcResult.hra || 0) : 0;
     const hraLine = (t === 'other') ? '' : `The arrear claimed includes the House Rent Allowance component of Rs. ${ckInr(hraSum)}/- computed on the revised basic pay at the rate admissible during the claim period, in accordance with the rules.`;
     return `
-    <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.97rem;line-height:1.55;padding:14px 22px;">
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:${sv === 'hra' ? '0.86rem' : '0.97rem'};line-height:${sv === 'hra' ? '1.35' : '1.55'};padding:${sv === 'hra' ? '0 10px' : '14px 22px'};">
         ${ckLetterheadSpace(lhRaw === '' ? '0' : lhRaw, 'School letterhead')}
         <div style="display:flex;justify-content:space-between;"><div>Memo No. _______________</div><div>Date : _______________</div></div>
         <div style="text-align:center;font-weight:bold;font-size:1.1rem;text-decoration:underline;margin:12px 0 10px;">${heading}</div>
@@ -9749,12 +9780,13 @@ function docSpouseCert() {
         <p style="text-align:justify;margin:8px 0;"><b>1.</b> <b>${title} ${name}</b>${s.spouseName && sv === 'hra' ? ` ${p.female ? 'w/o' : 'h/o'} ${excelProperCase(s.spouseName)}` : ''} ${prevSchoolList().length ? `first joined service on ${fmtDMY(firstJoinISO())} as an approved ${desig} at ${prevSchoolChain()}, and ` : ''}is serving as an approved ${desig} in ${school}; ${address}, under the department of ${department}, since ${dojS}${dobS ? ` (Date of Birth: ${dobS})` : ''}${dor ? ` and is due to retire on ${dor}` : ''}.</p>
         <p style="text-align:justify;margin:8px 0;"><b>2.</b> The said ${p.female ? 'teacher' : 'incumbent'} has submitted a claim of arrear salary for the period <b>${period}</b> amounting to <b>${ckGrossText()}</b> (gross) on account of ${getArrearTitle()}.</p>
         <p style="text-align:justify;margin:8px 0;"><b>3.</b> ${status}</p>
+        ${sv === 'hra' ? ckJointHraTable() : ''}
         <p style="text-align:justify;margin:8px 0;"><b>4.</b> House Rent Allowance drawn by ${p.hisHer === 'her' ? 'her' : 'him'} throughout ${p.hisHer} service in this school has been as per G.A. rules and within the prescribed limit.${hraLine ? ' ' + hraLine : ''}</p>
         <p style="text-align:justify;margin:8px 0;"><b>5.</b> This certificate is issued on the basis of the records of the school (Service Book, salary requisitions and related papers) and not on the basis of any declaration of the claimant. Any irregularity detected hereafter shall be recoverable from the arrear / future salary of the claimant.</p>
         ${enclosure ? `<p style="margin:8px 0;"><b>Enclo:</b> ${enclosure}</p>` : ''}
         <div style="margin-top:20px;display:flex;justify-content:flex-end;">
             <div style="text-align:center;">
-                <div class="stamp-box" style="width:50mm;margin:0 auto 1mm;">Seal</div>
+                <div class="stamp-box" style="width:50mm;height:14mm;min-height:0;margin:0 auto 1mm;">Seal</div>
                 __________________________<br><b>${ckEsc(val('ckHoiName'))}</b><br>${ckHoiTitle()}<br>${school}
             </div>
         </div>
@@ -10154,7 +10186,9 @@ function ckSpouseVariantResolved() {
     if (m === 'Unmarried' || m === 'Widowed') return 'marital';
     if (m === 'Divorced' || m === 'Separated') return 'separated';
     if (['Housewife / Homemaker','Not Employed','Retired','Deceased'].includes(st)) return 'unemployed';
-    if (['Private Service','Self-Employed'].includes(st)) return 'private';
+    const h = val('ckSpouseHra') || 'auto';
+    if (h === 'Yes') return 'hra';
+    if (h === 'No' || ['Private Service','Self-Employed'].includes(st)) return 'private';
     return 'hra';
 }
 
