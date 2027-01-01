@@ -9719,42 +9719,49 @@ function ckJointVerdict(sname, status) {
 }
 
 function docComparativePay() {
-    const gross = ckGross();   // builds the month-wise table if not yet built
-    const rows = typeof arrearRows !== 'undefined' ? arrearRows : [];
-    const groups = [];
-    rows.forEach(r => {
-        const c = computeRow(r), ma = [r.drMA || 0, r.admMA || 0];
-        const drDA = c.drGross - r.drBasic - c.drHRA - ma[0] - (r.drIR || 0) - (r.drAA || 0);
-        const admDA = c.admGross - r.admBasic - c.admHRA - ma[1] - (r.admIR || 0) - (r.admAA || 0);
-        const old = [r.drBasic, drDA, c.drHRA, ma[0], (r.drIR || 0) + (r.drAA || 0), c.drGross];
-        const neu = [r.admBasic, admDA, c.admHRA, ma[1], (r.admIR || 0) + (r.admAA || 0), c.admGross];
-        const key = JSON.stringify([old, neu]), m = monthLabelShort(r.y + '-' + String(r.m).padStart(2, '0'));
-        const last = groups[groups.length - 1];
-        if (last && last.key === key) { last.to = m; last.n++; } else groups.push({ key, old, neu, from: m, to: m, n: 1 });
-    });
-    const td = 'border:1px solid #000;padding:3px 4px;font-size:9pt;line-height:1.2;text-align:right;vertical-align:middle;';
-    const cells = (a, tag = 'td') => a.map(x => `<${tag} style="${td}">${ckInr(x)}</${tag}>`).join('');
-    const body = groups.map(g => {
-        const diff = g.neu.map((x, i) => x - g.old[i]);
-        return `<tr><td rowspan="3" style="${td}text-align:center;">${g.from}${g.n > 1 ? ' to ' + g.to : ''}<br>(${g.n} month${g.n > 1 ? 's' : ''})</td>
-            <td style="${td}text-align:left;">Pre-revised (drawn)</td>${cells(g.old)}<td rowspan="3" style="${td}font-weight:bold;">${ckInr(diff[5] * g.n)}</td></tr>
-            <tr><td style="${td}text-align:left;">Revised (admissible)</td>${cells(g.neu)}</tr>
-            <tr style="font-weight:bold;"><td style="${td}text-align:left;">Difference per month</td>${cells(diff)}</tr>`;
+    ckGross();
+    let failed = false;
+    try { processFixationTimeline(); } catch (e) { failed = true; }
+    const joinISO = firstJoinISO() || val('doj');
+    const today = new Date();
+    const events = [];
+    [['98', window.CAS_ropa98Rows], ['90', window.CAS_ropa90Rows], ['09', window.CAS_ropa09Rows], ['19', window.CAS_ropa19Rows]].forEach(([reg, list]) => (list || []).forEach(r => {
+        if (r && r.date instanceof Date && r.date <= today) events.push({ r, reg });
+    }));
+    const joinMonth = joinISO ? joinISO.slice(0, 7) + '-01' : '';
+    const has19 = events.some(e => e.reg === '19');
+    for (let i = events.length - 1; i >= 0; i--) {
+        const d = events[i].r.date;
+        if ((joinMonth && d < new Date(joinMonth + 'T00:00:00')) || (has19 && events[i].reg !== '19' && d >= new Date(2016, 0, 1))) events.splice(i, 1);
+    }
+    const ben = val('benefitDate') ? new Date(val('benefitDate') + 'T00:00:00') : null;
+    const claim = ben ? (typeof arrearRows !== 'undefined' ? arrearRows : []).find(a => a.y === ben.getFullYear() && a.m === ben.getMonth() + 1) : null;
+    const inBenMonth = e => claim && e.r.date.getFullYear() === claim.y && e.r.date.getMonth() + 1 === claim.m;
+    if (claim && !events.some(e => inBenMonth(e) && /YEARS/i.test(e.r.label || ''))) {
+        const prev = events.filter(e => e.r.date <= ben).pop() || events[0];
+        events.push({ reg: prev.reg, r: Object.assign({}, prev.r, { date: ben, label: (val('yearsCompleted') || '18') + ' YEARS', basicDisplay: ckInr(claim.admBasic) }) });
+    }
+    events.sort((a, b) => a.r.date - b.r.date);
+    if (failed || !events.length) return `<div style="padding:30px;font:16px sans-serif;">No pay rows found. Check the date of joining and the pay fixation inputs first.</div>`;
+    const td = 'border:1px solid #000;padding:2px 5px;font-size:9pt;line-height:1.2;vertical-align:middle;';
+    const body = events.map(({ r, reg }) => {
+        const benefitRow = inBenMonth({ r }) && /YEARS/i.test(r.label || '');
+        const drawn = benefitRow ? ckInr(claim.drBasic) : r.basicDisplay;
+        const admissible = benefitRow ? ckInr(claim.admBasic) : r.basicDisplay;
+        const head = psfRemarks(r, false);
+        return `<tr><td style="${td}text-align:center;">${formatDate(r.date)}</td><td style="${td}text-align:left;">${psfEsc(psfScale(r, reg))}</td><td style="${td}text-align:right;">${psfEsc(drawn)}</td><td style="${td}text-align:right;">${psfEsc(admissible)}</td><td style="${td}text-align:left;">${head}</td></tr>`;
     }).join('');
     return `
-    <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.95rem;line-height:1.4;padding:8px;">
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;font-size:0.93rem;line-height:1.35;padding:8px;">
         ${padlhHtml()}
-        <div style="text-align:center;font-weight:bold;text-decoration:underline;margin:10px 0 6px;">COMPARATIVE PAY STRUCTURE</div>
+        <div style="text-align:center;font-weight:bold;text-decoration:underline;margin:8px 0 5px;">COMPARATIVE PAY STRUCTURE (BASIC PAY)</div>
         <div>Name : <b>${excelProperCase(val('staffName'))}</b>, ${val('designation')}</div>
-        <div>Period of claim : ${ckClaimPeriod()}</div>
-        <div style="margin-bottom:8px;">Cause of arrear : ${getArrearTitle()}</div>
+        <div style="margin-bottom:6px;">Date of first joining : ${joinISO ? fmtDMY(joinISO) : ''} &nbsp;&nbsp; Period shown : up to ${formatDate(today)}</div>
         <table style="width:100%;border-collapse:collapse;">
-            <tr>${['Period', 'Pay structure', 'Basic', 'DA', 'HRA', 'MA', 'Other', 'Gross', 'Total arrear'].map(h => `<th style="${td}text-align:center;">${h}</th>`).join('')}</tr>
-            ${body}
-            <tr style="font-weight:bold;"><td colspan="8" style="${td}">Gross arrear claim</td><td style="${td}">${ckInr(gross)}</td></tr>
+            <thead style="display:table-header-group;"><tr>${['Date', 'Scale / Level', 'Basic pay drawn', 'Basic pay admissible', 'Remarks'].map(h => `<th style="${td}text-align:center;">${h}</th>`).join('')}</tr></thead>
+            <tbody>${body}</tbody>
         </table>
-        <p>Gross claim : <b>${ckGrossText()}</b></p>
-        <div style="margin-top:18mm;text-align:right;">__________________________<br><b>${ckHoiTitle()}</b><br>${excelProperCase(val('schoolName'))}</div>
+        <div style="margin-top:14mm;text-align:right;page-break-inside:avoid;">__________________________<br><b>${ckHoiTitle()}</b><br>${excelProperCase(val('schoolName'))}</div>
     </div>`;
 }
 
